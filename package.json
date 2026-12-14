@@ -24,7 +24,7 @@
     "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
-    "@astrojs/react": "latest",
+    "@astrojs/react": "^4.4.2",
     "@astrojs/sitemap": "^3.7.0",
     "@astrojs/vercel": "^9.0.5",
     "@diffusionstudio/piper-wasm": "1.0.0",

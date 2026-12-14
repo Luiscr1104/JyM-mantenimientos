@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       '@astrojs/react':
-        specifier: latest
+        specifier: ^4.4.2
         version: 4.4.2(@types/node@24.19.2)(@types/react-dom@19.2.3(@types/react@19.2.8))(@types/react@19.2.8)(jiti@2.6.1)(lightningcss@1.30.2)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(tsx@4.23.15)(yaml@2.9.1)
       '@astrojs/sitemap':
         specifier: ^3.7.0
