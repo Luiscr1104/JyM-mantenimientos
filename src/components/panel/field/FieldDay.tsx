@@ -1,11 +1,12 @@
 import * as React from 'react';
+import { ArrowUpDown, BarChart3, CalendarDays, ChevronRight, LayoutDashboard, Map as MapIcon, type LucideIcon } from 'lucide-react';
 import VisitWorkspace from '@/components/panel/VisitWorkspace';
 import WaterFillWidget from '@/components/panel/WaterFillWidget';
 import { listLocal, type LocalVisit } from '@/lib/automatic-visits';
 import { buildDay, readDayExtras, type DayExtras, type DayVisit } from '@/lib/field-day';
 import { applyWater, enqueue, flushOutbox, OUTBOX_EVENT, readOutbox } from '@/lib/outbox';
 import { formatLongDate, getToday } from '@/lib/dates';
-import { formatDistance, formatDuration, formatTime, visitStatusLabel, visitStatusStyle } from '@/lib/format';
+import { formatDistance, formatDuration, formatTime } from '@/lib/format';
 import { decodePolyline, googleMapsStopUrl } from '@/lib/geo';
 import { workTypesLabel } from '@/lib/visit-types';
 
@@ -48,46 +49,6 @@ function times(visit: DayVisit) {
         visit.leftAt && `Salida ${formatTime(visit.leftAt)}`].filter(Boolean).join(' · ');
 }
 
-function Stop({ visit, index, featured }: { visit: DayVisit; index: number; featured: boolean }) {
-    const current = visit.status === 'in_progress';
-    const hasLocation = visit.lat != null && visit.lng != null;
-    return (
-        <li className={`min-w-0 overflow-hidden rounded-2xl border border-l-4 bg-white shadow-sm ${featured
-            ? current ? 'border-amber-200 border-l-amber-500' : 'border-sky-200 border-l-sky-600'
-            : 'border-slate-200 border-l-transparent'}`}>
-            <details className="group" name="today-stops">
-                <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-3 py-2.5 sm:px-4 [&::-webkit-details-marker]:hidden">
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold ${featured
-                        ? current ? 'bg-amber-600 text-white' : 'bg-sky-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                        {index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-extrabold text-slate-900 sm:text-base">{visit.name}</span>
-                        <span className="mt-0.5 block truncate text-xs text-slate-500">{visit.clientName}</span>
-                    </span>
-                    <span className={`shrink-0 rounded-full border px-2 py-1 text-[11px] font-bold ${featured && !current
-                        ? 'border-sky-200 bg-sky-50 text-sky-800' : visitStatusStyle(visit.status)}`}>
-                        {featured && !current ? 'Siguiente' : visitStatusLabel(visit.status)}
-                    </span>
-                    <span className="shrink-0 text-lg leading-none text-sky-700 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
-                </summary>
-                <div className="border-t border-slate-100 px-4 pb-4 pt-3 sm:px-5">
-                    {visit.startedAt && <p className="mb-3 text-xs text-slate-600">{times(visit)}</p>}
-                    <div className={`grid gap-2 ${hasLocation ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                        <a href={`#visita/${visit.id}`} className="panel-btn panel-btn-primary min-h-11 w-full">
-                            {current ? 'Continuar visita' : 'Abrir visita'}
-                        </a>
-                        {hasLocation && (
-                            <a href={googleMapsStopUrl({ lat: visit.lat!, lng: visit.lng! })} target="_blank"
-                                rel="noopener noreferrer" className="panel-btn panel-btn-secondary min-h-11 w-full">Navegar</a>
-                        )}
-                    </div>
-                </div>
-            </details>
-        </li>
-    );
-}
-
 function routeSummary(extras: DayExtras | null) {
     if (extras?.routeSource === 'manual') return 'Orden ajustado manualmente.';
     if (extras?.distanceMeters != null && extras.durationSeconds != null) {
@@ -96,55 +57,159 @@ function routeSummary(extras: DayExtras | null) {
     return extras?.route.length ? 'Ruta lista.' : 'Organiza el recorrido para empezar.';
 }
 
-function DayCard({ date, extras, pending, done }: {
-    date: string; extras: DayExtras | null; pending: number; done: number;
-}) {
-    const total = pending + done;
-    const finished = total > 0 && pending === 0;
-    const percent = total ? Math.round((done / total) * 100) : 0;
-    const accent = finished ? 'text-emerald-800' : 'text-sky-800';
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700';
+
+function navigateUrl(visit: DayVisit) {
+    return visit.lat != null && visit.lng != null ? googleMapsStopUrl({ lat: visit.lat, lng: visit.lng }) : null;
+}
+
+function DayHeader({ date, done, pending }: { date: string; done: number; pending: number }) {
+    const total = done + pending;
     return (
-        <section className={`relative overflow-hidden rounded-3xl border bg-gradient-to-br via-white to-white p-5 shadow-sm sm:p-7 ${finished
-            ? 'border-emerald-200 from-emerald-50' : 'border-sky-200 from-sky-50'}`}>
-            <span className={`pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full ${finished
-                ? 'bg-emerald-100/60' : 'bg-sky-100/70'}`} aria-hidden="true"></span>
-            <div className="relative">
-                <p className={`text-xs font-extrabold uppercase tracking-wider ${accent}`}>Tu jornada</p>
-                <h2 className="mt-2 pr-6 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                    {finished ? 'Jornada completada'
-                        : total > 0 ? `Te ${pending === 1 ? 'queda' : 'quedan'} ${pending} ${pending === 1 ? 'visita' : 'visitas'}`
-                            : extras ? 'No hay visitas para hoy' : 'Agenda sin descargar'}
-                </h2>
-                <p className="mt-2 text-sm text-slate-600">
-                    {finished ? 'No quedan visitas pendientes hoy.'
-                        : total > 0 ? routeSummary(extras)
-                            : extras ? 'Agrega una visita o revisa las sugerencias en el resumen.'
-                                : 'Todavía no se ha descargado la agenda de hoy. Se intentará apenas haya señal.'}
-                </p>
-                {total > 0 && (
-                    <div className="mt-6 max-w-2xl rounded-2xl border border-white bg-white/80 p-4 shadow-sm sm:p-5">
-                        <div className="flex flex-wrap items-end justify-between gap-2">
-                            <p className="text-sm font-semibold text-slate-700">Visitas completadas</p>
-                            <p className="text-xl font-extrabold text-slate-900">{done} <span className="text-sm font-semibold text-slate-500">de {total}</span></p>
-                        </div>
-                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar"
-                            aria-label="Visitas completadas hoy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-                            <div className={`h-full rounded-full ${finished ? 'bg-emerald-600' : 'bg-sky-600'}`} style={{ width: `${percent}%` }}></div>
-                        </div>
-                        <p className="mt-2 text-xs font-medium text-slate-500">{percent}% de las visitas de hoy</p>
-                    </div>
-                )}
-                <div className="mt-5 flex flex-wrap items-center gap-2">
-                    {pending > 0 && <a href="#ruta" className="panel-btn panel-btn-primary w-full sm:w-auto">Ver ruta</a>}
-                    <a href={`/panel/agenda?date=${date}`} className="panel-btn panel-btn-secondary w-full sm:w-auto">
-                        {total === 0 ? 'Agregar visita' : finished ? 'Ver agenda' : 'Editar agenda'}
-                    </a>
-                    <a href="/panel/reportes" className={`inline-flex min-h-12 items-center px-2 text-sm font-bold hover:underline ${accent}`}>
-                        Reporte semanal →
-                    </a>
+        <header>
+            <div className="flex items-baseline justify-between gap-3">
+                <h1 className="text-2xl font-extrabold text-slate-900">Hoy</h1>
+                {total > 0 && <p className="text-sm font-bold text-slate-700">{done} de {total} {total === 1 ? 'visita' : 'visitas'}</p>}
+            </div>
+            <p className="text-sm text-slate-600">{formatLongDate(date)}</p>
+            {total > 0 && (
+                <div className="mt-3 flex gap-1" role="progressbar" aria-label="Visitas completadas hoy"
+                    aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+                    {Array.from({ length: total }, (_, index) => (
+                        <span key={index} className={`h-2 flex-1 rounded-full ${index < done ? 'bg-emerald-600' : 'bg-slate-200'}`}></span>
+                    ))}
                 </div>
+            )}
+        </header>
+    );
+}
+
+/** Lo único que importa en la calle: a cuál piscina ir y cómo llegar. */
+function NextStop({ visit, gateCode, date, extras, done }: {
+    visit: DayVisit | undefined; gateCode?: string | null; date: string; extras: DayExtras | null; done: number;
+}) {
+    if (!visit) {
+        const finished = done > 0;
+        return (
+            <section className={`rounded-2xl border p-5 ${finished ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white'}`}>
+                <h2 className="text-xl font-extrabold text-slate-900">
+                    {finished ? 'Jornada completada' : extras ? 'No hay visitas para hoy' : 'Agenda sin descargar'}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                    {finished ? 'No quedan visitas pendientes hoy.'
+                        : extras ? 'Agrega una visita o revisa las sugerencias en el resumen.'
+                            : 'Todavía no se ha descargado la agenda de hoy. Se intentará apenas haya señal.'}
+                </p>
+                <a href={`/panel/agenda?date=${date}`} className="panel-btn panel-btn-secondary mt-4 w-full sm:w-auto">
+                    {finished ? 'Ver agenda' : 'Agregar visita'}
+                </a>
+            </section>
+        );
+    }
+
+    const current = visit.status === 'in_progress';
+    const url = navigateUrl(visit);
+    return (
+        <section aria-label={current ? 'Visita en curso' : 'Siguiente parada'}
+            className={`rounded-2xl border border-l-8 bg-white p-4 shadow-md sm:p-5 ${current
+                ? 'border-amber-300 border-l-amber-500' : 'border-sky-200 border-l-sky-700'}`}>
+            <p className={`text-sm font-bold ${current ? 'text-amber-800' : 'text-sky-800'}`}>
+                {current ? `En curso${visit.startedAt ? ` · ${times(visit)}` : ''}` : 'Siguiente parada'}
+            </p>
+            <h2 className="mt-1 break-words text-[1.75rem] font-extrabold leading-tight tracking-tight text-slate-900">{visit.name}</h2>
+            {visit.clientName && <p className="mt-1 break-words text-[15px] text-slate-600">{visit.clientName}</p>}
+            {gateCode && <p className="mt-2 text-[15px] text-slate-900">Portón: <strong className="text-xl">{gateCode}</strong></p>}
+            <div className={`mt-4 grid gap-2 ${url ? 'min-[360px]:grid-cols-2' : ''}`}>
+                {url && (
+                    <a href={url} target="_blank" rel="noopener noreferrer"
+                        className="panel-btn panel-btn-main panel-btn-primary w-full">Navegar</a>
+                )}
+                <a href={`#visita/${visit.id}`}
+                    className={`panel-btn panel-btn-main w-full px-3 ${url ? 'panel-btn-secondary' : 'panel-btn-primary'}`}>
+                    {current ? 'Continuar visita' : 'Abrir visita'}
+                </a>
             </div>
         </section>
+    );
+}
+
+function Reminders({ reminders, loaded, date, onDone }: {
+    reminders: DayExtras['reminders']; loaded: boolean; date: string; onDone: (id: string) => void;
+}) {
+    return (
+        <section>
+            <h2 className="text-lg font-extrabold text-slate-900">Mis recordatorios</h2>
+            {reminders.length === 0 ? (
+                <p className="mt-2 rounded-2xl border border-slate-200 bg-white px-3 py-4 text-sm text-slate-500">
+                    {loaded ? 'Sin recordatorios pendientes para hoy.' : 'Recordatorios sin descargar todavía.'}
+                </p>
+            ) : (
+                <ul className="mt-2 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+                    {reminders.map((reminder) => (
+                        <li key={reminder.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                            <div className="min-w-0">
+                                <p className="break-words text-[15px] font-semibold text-slate-900">{reminder.title}</p>
+                                <p className="text-[13px] text-slate-600">
+                                    {reminder.dueDate === date ? 'Hoy' : `Pendiente del ${reminder.dueDate}`}
+                                    {reminder.dueAt ? ` · ${formatTime(reminder.dueAt)}` : ''}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => onDone(reminder.id)}
+                                aria-label={`Marcar como hecho: ${reminder.title}`}
+                                className={`panel-btn panel-btn-secondary min-h-11 shrink-0 ${focusRing}`}>Hecho</button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+const toolClass = `panel-btn panel-btn-secondary min-h-16 flex-1 flex-col gap-1 px-2 text-center text-[13px] ${focusRing}`;
+
+function MoreLink({ href, icon: Icon, title, hint }: { href: string; icon: LucideIcon; title: string; hint: string }) {
+    return (
+        <a href={href} className={`flex min-h-16 items-center gap-3 px-3 py-2 hover:bg-slate-50 ${focusRing}`}>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-bold text-slate-900">{title}</span>
+                <span className="block text-[13px] text-slate-600">{hint}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+        </a>
+    );
+}
+
+/** Un punto de la línea del recorrido: hecha, siguiente, en curso o pendiente. */
+function RouteStop({ visit, number, next, last }: { visit: DayVisit; number: number; next: boolean; last: boolean }) {
+    const done = visit.status === 'completed';
+    const current = visit.status === 'in_progress';
+    const url = done || next ? null : navigateUrl(visit);
+    const node = done ? 'bg-emerald-600 text-white'
+        : current ? 'bg-amber-500 text-slate-900'
+            : next ? 'bg-sky-700 text-white' : 'border-2 border-sky-300 bg-white text-sky-900';
+    const detail = done ? times(visit)
+        : [current ? 'En curso' : next ? 'Siguiente' : null, visit.clientName].filter(Boolean).join(' · ');
+    return (
+        <li className="relative flex items-center gap-3">
+            {!last && <span className="absolute left-[15px] top-1/2 h-full w-0.5 bg-sky-200" aria-hidden="true"></span>}
+            <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${node}`}
+                aria-hidden="true">{done ? '✓' : number}</span>
+            <a href={`#visita/${visit.id}`} className={`flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-xl px-2 py-1.5 ${focusRing} ${next || current
+                ? current ? 'bg-amber-50' : 'bg-sky-50' : ''}`}>
+                <span className={`truncate text-[15px] font-bold ${done ? 'text-slate-500' : 'text-slate-900'}`}>{visit.name}</span>
+                <span className={`text-[13px] text-slate-600 ${done ? '' : 'truncate'}`}>
+                    {done && <span className="sr-only">Completada. </span>}
+                    {detail}
+                </span>
+            </a>
+            {url && (
+                <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Navegar a ${visit.name}`}
+                    className="panel-btn panel-btn-secondary min-h-11 shrink-0 px-3">Navegar</a>
+            )}
+        </li>
     );
 }
 
@@ -159,9 +224,14 @@ function Today({ userId, snapshot, showMap }: { userId: string; snapshot: Snapsh
     const [map, setMap] = React.useState(showMap);
     React.useEffect(() => { if (showMap) setMap(true); }, [showMap]);
 
+    const completed = [...day.done].sort((a, b) => (a.leftAt ?? '').localeCompare(b.leftAt ?? ''));
+    const route = [...completed, ...day.pending];
+    const next = day.pending[0];
+    const gateCode = snapshot.visits.find((visit) => visit.id === next?.id)?.gateCode;
+
     const origin = extras?.origin ?? null;
     const stops = day.pending.filter((visit) => visit.status === 'scheduled' && visit.lat != null && visit.lng != null)
-        .map((visit, index) => ({ order: index + 1, lat: visit.lat!, lng: visit.lng!, label: visit.name }));
+        .map((visit) => ({ order: route.indexOf(visit) + 1, lat: visit.lat!, lng: visit.lng!, label: visit.name }));
     const polyline = origin && extras?.polyline
         ? decodePolyline(extras.polyline)
         : stops.map((stop) => [stop.lat, stop.lng] as [number, number]);
@@ -172,89 +242,51 @@ function Today({ userId, snapshot, showMap }: { userId: string; snapshot: Snapsh
     }
 
     return (
-        <div className="space-y-5">
-            <header>
-                <h1 className="text-2xl font-extrabold text-slate-900">Hoy</h1>
-                <p className="text-sm text-slate-600">{formatLongDate(date)}</p>
-            </header>
-
-            <section className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm sm:p-5">
-                <h2 className="text-lg font-extrabold text-slate-900">Mis recordatorios</h2>
-                {reminders.length > 0 ? (
-                    <ul className="mt-3 space-y-2">
-                        {reminders.map((reminder) => (
-                            <li key={reminder.id} className="flex items-center justify-between gap-3 rounded-xl bg-sky-50 p-3">
-                                <div className="min-w-0">
-                                    <p className="break-words font-semibold text-slate-900">{reminder.title}</p>
-                                    <p className="text-xs text-slate-600">
-                                        {reminder.dueDate === date ? 'Hoy' : `Pendiente del ${reminder.dueDate}`}
-                                        {reminder.dueAt ? ` · ${formatTime(reminder.dueAt)}` : ''}
-                                    </p>
-                                </div>
-                                <button type="button" onClick={() => void done(reminder.id)}
-                                    aria-label={`Marcar como hecho: ${reminder.title}`}
-                                    className="min-h-11 shrink-0 rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">Hecho</button>
-                            </li>
-                        ))}
-                    </ul>
-                ) : <p className="mt-2 text-sm text-slate-500">
-                    {extras ? 'Sin recordatorios pendientes para hoy.' : 'Recordatorios sin descargar todavía.'}
-                </p>}
-            </section>
-
+        <div className="mx-auto max-w-3xl space-y-5">
+            <DayHeader date={date} done={day.done.length} pending={day.pending.length} />
+            <NextStop visit={next} gateCode={gateCode} date={date} extras={extras} done={day.done.length} />
+            <Reminders reminders={reminders} loaded={extras != null} date={date} onDone={(id) => void done(id)} />
             {water.length > 0 && <WaterFillWidget compact initial={day.water} />}
 
-            <DayCard date={date} extras={extras} pending={day.pending.length} done={day.done.length} />
-
-            {day.pending.length > 0 && (
+            {route.length > 0 && (
                 <section>
-                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="text-lg font-extrabold text-slate-900">Paradas por atender</h2>
-                        <span className="text-xs font-semibold text-slate-500">{day.pending.length} por atender</span>
-                    </div>
-                    <ul className="space-y-2">
-                        {day.pending.map((visit, index) =>
-                            <Stop key={visit.id} visit={visit} index={index} featured={index === 0} />)}
-                    </ul>
+                    <h2 className="text-lg font-extrabold text-slate-900">Ruta del día</h2>
+                    {day.pending.length > 0 && <p className="text-[13px] text-slate-600">{routeSummary(extras)}</p>}
+                    <ol className="mt-3 space-y-2">
+                        {route.map((visit, index) => <RouteStop key={visit.id} visit={visit} number={index + 1}
+                            next={visit.id === next?.id} last={index === route.length - 1} />)}
+                    </ol>
                 </section>
             )}
 
-            {stops.length > 0 && (
-                <div id="ruta">
-                    {map ? (
-                        navigator.onLine ? (
-                            <React.Suspense fallback={<p className="text-sm text-slate-500">Abriendo mapa…</p>}>
-                                <RouteMap stops={stops} base={origin} polyline={polyline} height={280}
-                                    estimated={!extras?.polyline} />
-                            </React.Suspense>
-                        ) : <p className="text-sm text-slate-500">El mapa necesita señal. «Navegar» abre tu aplicación de mapas.</p>
-                    ) : <button type="button" onClick={() => setMap(true)} className="panel-btn panel-btn-secondary w-full">
-                        Ver mapa de la ruta
-                    </button>}
+            <div id="ruta" className="space-y-2">
+                <div className="flex gap-2">
+                    {stops.length > 0 && !map && (
+                        <button type="button" onClick={() => setMap(true)} className={toolClass}>
+                            <MapIcon className="h-5 w-5 text-sky-700" aria-hidden="true" />
+                            Ver mapa
+                        </button>
+                    )}
+                    <a href={`/panel/ruta?date=${date}`} className={toolClass}>
+                        <ArrowUpDown className="h-5 w-5 text-sky-700" aria-hidden="true" />
+                        Reordenar
+                    </a>
+                    <a href={`/panel/agenda?date=${date}`} className={toolClass}>
+                        <CalendarDays className="h-5 w-5 text-sky-700" aria-hidden="true" />
+                        Editar agenda
+                    </a>
                 </div>
-            )}
+                {stops.length > 0 && map && (navigator.onLine ? (
+                    <React.Suspense fallback={<p className="text-sm text-slate-500">Abriendo mapa…</p>}>
+                        <RouteMap stops={stops} base={origin} polyline={polyline} height={280}
+                            estimated={!extras?.polyline} />
+                    </React.Suspense>
+                ) : <p className="text-sm text-slate-500">El mapa necesita señal. «Navegar» abre tu aplicación de mapas.</p>)}
+            </div>
 
-            {day.done.length > 0 && (
-                <details className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm sm:p-5">
-                    <summary className="min-h-11 cursor-pointer font-extrabold text-emerald-900">
-                        Visitas completadas ({day.done.length})
-                    </summary>
-                    <ul className="mt-2 space-y-2">
-                        {day.done.map((visit) => (
-                            <li key={visit.id}>
-                                <a href={`#visita/${visit.id}`} className="block rounded-xl bg-white p-3">
-                                    <span className="font-bold text-slate-900">{visit.name}</span>
-                                    <span className="block text-xs text-slate-600">{times(visit)}</span>
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
-                </details>
-            )}
-
-            <nav className="flex flex-wrap gap-x-5 text-sm font-bold text-sky-800">
-                <a href={`/panel/ruta?date=${date}`} className="flex min-h-11 items-center">Cambiar orden de la ruta</a>
-                <a href="/panel/resumen" className="flex min-h-11 items-center">Resumen y sugerencias</a>
+            <nav aria-label="Más del panel" className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <MoreLink href="/panel/resumen" icon={LayoutDashboard} title="Resumen y sugerencias" hint="Recordatorios, bombas y vista general" />
+                <MoreLink href="/panel/reportes" icon={BarChart3} title="Reporte semanal" hint="Lo hecho durante la semana" />
             </nav>
         </div>
     );
