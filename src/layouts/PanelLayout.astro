@@ -1,6 +1,7 @@
 ---
 import '@/styles/global.css';
-import { Home, Users, Inbox, Settings, LogOut, Route, CalendarDays, ChartColumn } from 'lucide-react';
+import '@fontsource-variable/inter/wght.css';
+import { Home, LayoutDashboard, Users, Inbox, Settings, LogOut, Route, CalendarDays, ChartColumn } from 'lucide-react';
 import AutomaticVisitStatus from '@/components/panel/AutomaticVisitStatus';
 import VoiceConversation from '@/components/panel/VoiceConversation';
 import ArrivalPrompt from '@/components/panel/ArrivalPrompt';
@@ -20,6 +21,7 @@ const items = [
     { href: '/panel', label: 'Hoy', icon: Home, exact: true },
     { href: '/panel/agenda', label: 'Agenda', icon: CalendarDays, exact: false },
     { href: '/panel/ruta', label: 'Ruta', icon: Route, exact: false },
+    { href: '/panel/resumen', label: 'Resumen', icon: LayoutDashboard, exact: false },
     { href: '/panel/reportes', label: 'Reportes', icon: ChartColumn, exact: false },
     { href: '/panel/clientes', label: 'Clientes', icon: Users, exact: false },
     { href: '/panel/leads', label: 'Leads', icon: Inbox, exact: false },
@@ -27,7 +29,7 @@ const items = [
 ];
 
 // Leads queda en el escritorio; el reporte semanal también es accesible desde el teléfono.
-const mobileItems = items.filter((item) => item.href !== '/panel/leads');
+const mobileItems = items.filter((item) => item.href !== '/panel/leads' && item.href !== '/panel/resumen');
 
 const isActive = (href: string, exact: boolean) =>
     exact ? path === href : path === href || path.startsWith(`${href}/`);
@@ -44,12 +46,6 @@ const isActive = (href: string, exact: boolean) =>
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/brand-icon-180.png" />
         <title>{title} | Panel JyM</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
     </head>
     <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
         <div id="panel-navigation-status" role="status" aria-live="polite"
@@ -154,7 +150,7 @@ const isActive = (href: string, exact: boolean) =>
                 <main data-user-id={Astro.locals.user?.id ?? ''} class="min-w-0 flex-1 px-5 pb-28 pt-5 sm:px-6 lg:px-10 lg:py-8 lg:pb-10">
                     <p id="panel-connection-status" role="status"
                         class="mb-4 hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
-                        Sin conexión. Hoy y Ruta pueden mostrar la última copia guardada; abre cada visita para ver sus cambios locales.
+                        Sin conexión. Hoy funciona con lo guardado en el teléfono; los cambios se envían al volver la señal.
                     </p>
                     <AutomaticVisitStatus client:load userId={Astro.locals.user?.id ?? ''} />
                     <slot />
@@ -195,6 +191,8 @@ const isActive = (href: string, exact: boolean) =>
             import { clearOfflineData, listEncrypted } from '@/lib/offline-storage';
             import { clearAutomaticVisits, listLocal } from '@/lib/automatic-visits';
             import { getToday } from '@/lib/dates';
+            import { clearOutbox, readOutbox } from '@/lib/outbox';
+            import { clearDayExtras } from '@/lib/field-day';
             import { hasOfflinePage, isOfflinePage } from '@/lib/offline-navigation';
             const userId = document.querySelector('main')?.getAttribute('data-user-id');
             if ('serviceWorker' in navigator) {
@@ -209,13 +207,15 @@ const isActive = (href: string, exact: boolean) =>
                     try {
                         const entries = await listEncrypted();
                         const automatic = userId ? await listLocal(userId) : [];
-                        if ((entries.some((entry) => entry.pending) || automatic.some((entry) => entry.pending)) &&
-                            !window.confirm('Hay visitas sin sincronizar. Cerrar sesión borrará definitivamente el trabajo local. ¿Continuar?')) return;
+                        if ((entries.some((entry) => entry.pending) || automatic.some((entry) => entry.pending) ||
+                            (userId && readOutbox(userId).length > 0)) &&
+                            !window.confirm('Hay cambios sin sincronizar. Cerrar sesión borrará definitivamente el trabajo local. ¿Continuar?')) return;
                         await clearOfflineData();
                         await clearAutomaticVisits();
+                        if (userId) { clearOutbox(userId); clearDayExtras(userId); }
                         const registration = await navigator.serviceWorker?.getRegistration();
                         registration?.active?.postMessage({ type: 'clear-private' });
-                        await caches.delete('jym-panel-pages-v3');
+                        await caches.delete('jym-panel-pages-v4');
                         form.submit();
                     } catch {
                         window.alert('No se pudieron borrar los datos offline. Cierra otras pestañas del panel e inténtalo de nuevo.');
@@ -253,7 +253,10 @@ const isActive = (href: string, exact: boolean) =>
                     delete (form as HTMLElement).dataset.submitting;
                 });
             };
-            const connectionChanged = () => { connection.classList.toggle('hidden', navigator.onLine); };
+            // «Mi día» ya lo indica en su propia línea de estado.
+            const connectionChanged = () => {
+                connection.classList.toggle('hidden', navigator.onLine || window.location.pathname === '/panel');
+            };
             connectionChanged();
             window.addEventListener('online', connectionChanged);
             window.addEventListener('offline', connectionChanged);
@@ -277,6 +280,14 @@ const isActive = (href: string, exact: boolean) =>
                     link.origin !== window.location.origin ||
                     (link.pathname === window.location.pathname && link.search === window.location.search &&
                         link.hash)) return;
+                // «Mi día» cambia de vista sin volver a cargar la página.
+                if (window.location.pathname === '/panel' && !link.search &&
+                    (link.pathname === '/panel' || link.pathname === '/panel/ruta')) {
+                    event.preventDefault();
+                    window.location.hash = link.pathname === '/panel/ruta' ? 'ruta' : link.hash;
+                    window.scrollTo(0, 0);
+                    return;
+                }
                 const attempt = ++navigationAttempt;
                 if (pendingPath === link.href) { event.preventDefault(); return; }
                 if (link.pathname === '/panel' || link.pathname.startsWith('/panel/')) {
@@ -332,7 +343,7 @@ const isActive = (href: string, exact: boolean) =>
 
 <style is:global>
     :root {
-        --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+        --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
     }
     body {
         font-family: var(--font-sans);

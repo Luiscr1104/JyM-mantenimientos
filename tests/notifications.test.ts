@@ -52,3 +52,9 @@ test('la identidad nueva incluye iconos reales para app, Safari y notificaciones
     assert.match(readFileSync('public/sw.js', 'utf8'), /badge: '\/brand-badge\.png'/);
     assert.match(readFileSync('src/layouts/PanelLayout.astro', 'utf8'), /apple-touch-icon" href="\/brand-icon-180\.png"/);
 });
+
+test('un aviso de visita conserva el destino dentro de «Mi día»', () => {
+    const rule = /\/\^\\\/panel\[\/#\]\/\.test\(data\.path\)/;
+    assert.match(readFileSync('public/sw.js', 'utf8'), rule);
+    assert.match(readFileSync('src/lib/notification-policy.ts', 'utf8'), /\/panel#visita\//);
+});

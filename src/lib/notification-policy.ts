@@ -35,7 +35,7 @@ export function forgottenVisitAlerts(visits: AlertVisit[], today: string, now: D
             if (dueAt <= now) alerts.push({
                 kind: 'open_visit', targetId: visit.id, dueAt, title: '¿Olvidaste marcar la salida?',
                 body: `${visit.name} lleva más de ${OPEN_VISIT_HOURS} horas abierta.`,
-                path: `/panel/visitas/${visit.id}`,
+                path: `/panel#visita/${visit.id}`,
             });
         }
         if (visit.status === 'scheduled' && visit.date === today) {
@@ -46,7 +46,7 @@ export function forgottenVisitAlerts(visits: AlertVisit[], today: string, now: D
                 kind: 'skipped_stop', targetId: visit.id, dueAt: new Date(Math.min(...later)),
                 title: '¿Faltó marcar una llegada?',
                 body: `Ya empezaste una parada posterior y ${visit.name} sigue pendiente.`,
-                path: `/panel/visitas/${visit.id}`,
+                path: `/panel#visita/${visit.id}`,
             });
         }
     }

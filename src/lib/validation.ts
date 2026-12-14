@@ -104,6 +104,9 @@ export const waterFillInputSchema = z.object({
     visitId: z.uuid().optional(),
     propertyId: z.uuid().optional(),
     minutes: z.number().int().min(1).max(720),
+    // Los genera el teléfono para que un reintento sin señal no duplique la tarea.
+    id: z.uuid().optional(),
+    openedAt: z.iso.datetime({ offset: true }).optional(),
 }).refine((value) => Boolean(value.visitId) !== Boolean(value.propertyId), {
     message: 'Selecciona una visita o una propiedad',
 });

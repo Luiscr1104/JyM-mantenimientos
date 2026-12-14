@@ -186,48 +186,29 @@ scripts/                 seeds de dueño y datos demo
     continúa cada minuto, pero procesa como máximo diez envíos por ejecución;
     un aviso fallido se reintenta hasta ocho veces. Revisar los errores
     `[push-reminder] Se agotaron los reintentos` en los logs de Vercel.
-4. Abrir **Hoy** con internet y, si hay visitas programadas para hoy, esperar
-   el aviso **«Jornada lista sin internet»**: la PWA comprueba Hoy, Ruta,
-   todas las visitas del día y sus recursos en ese
-   teléfono. Si aparece «Preparando» o faltan visitas, **no asumir que está lista**:
-   mantener la app abierta y recuperar una conexión estable. Si no hay visitas
-   hoy, aparece «No hay visitas programadas para hoy»; las de fechas futuras
-   se preparan al llegar su día. Con señal débil, una
-   página ya preparada se abre desde el teléfono si la red tarda más de unos segundos.
-   Una visita nunca preparada en el teléfono no se puede abrir sin red.
+4. **Hoy** (`/panel`) se arma en el teléfono y no consulta al servidor para
+   abrirse. La primera vez, abrirlo con internet hasta ver **«Al día · funciona
+   sin señal»**. Desde ahí se ven las visitas, se registran llegada, tareas,
+   productos, bomba y salida, se abren y cierran llaves de llenado y se marcan
+   recordatorios. Lo marcado se ve al instante y se envía solo al haber señal
+   (con la app abierta; en iPhone no se garantiza con la app cerrada). La línea
+   de estado dice cuántos cambios faltan por enviar.
+   Una llave abierta sin señal **no genera aviso push** hasta enviarse: poner una
+   alarma. Agenda, clientes, propiedades, voz, corrección de horas y
+   seguimiento de floculación necesitan conexión.
    La copia local (incluidos códigos de acceso) **no está cifrada con un PIN**:
-   proteger el teléfono con bloqueo de pantalla. Al cerrar sesión se borran las
-   copias y se advierte si hay cambios pendientes. Los registros anteriores con
-   PIN se mantienen accesibles desde la advertencia del panel hasta sincronizarlos.
-5. Usar la **pantalla normal de la visita**, incluso sin conexión. Llegada,
-   progreso, productos, bomba y salida se guardan en el teléfono antes de
-   intentar enviar al servidor. Con la app abierta se reintenta al recuperar
-   conexión, al volver a enfocarla y periódicamente; en iPhone no se garantiza
-   sincronización con la app cerrada. La salida solo está confirmada cuando
-   desaparece el aviso «pendiente de sincronizar». Ante un conflicto se conserva
-   la copia local para compararla con el servidor. El seguimiento de floculación
-   y las tareas de llaves de llenado requieren internet; no dejar una llave
-   abierta sin alarma independiente. No hay push garantizado sin conexión:
-    usar también una alarma para la bomba. Probar el flujo en ambos teléfonos.
+   proteger el teléfono con bloqueo de pantalla. Al cerrar sesión se borra y se
+   advierte si hay cambios pendientes.
 
 ### Comprobación de campo antes de usarla sin red
 
-1. En cada teléfono, abrir Hoy con Internet, esperar «Jornada lista sin internet»
-   y confirmar el número de visitas previstas. No cerrar sesión durante la jornada.
-2. Activar modo avión y cerrar/reabrir la app. Abrir Hoy, Ruta y dos visitas;
-   registrar llegada, checklist, notas, productos y horas de bomba. Confirmar
-   salida: debe decir **pendiente de confirmar en el servidor**.
-3. Cambiar entre visitas y volver a abrir la app: los cambios locales deben
-   conservarse. Las listas de Hoy y Ruta pueden ser copias anteriores; consultar
-   el progreso dentro de cada visita.
-4. Desactivar modo avión y abrir el panel. Esperar a que desaparezca el aviso de
-   cambios pendientes; comprobar en las visitas que el servidor refleja el trabajo.
-   Ante conflicto o error, conservar los datos locales y revisarlos antes de borrar
-   copias o cerrar sesión.
- 5. Repetir con la red muy lenta: comprobar el aviso «Abriendo página…», que no se
-   pueda enviar el mismo formulario varias veces y que una página preparada se abra
-     sin quedar esperando la red indefinidamente. Google Maps, seguimientos y tareas
-     de llaves de llenado requieren conexión; utilizar una alarma independiente.
+1. En cada teléfono, abrir Hoy con internet y esperar «Al día · funciona sin señal».
+2. Activar modo avión, cerrar y reabrir la app. Abrir una visita que no se haya
+   abierto antes, marcar llegada, tareas, productos y salida; abrir una llave.
+3. Volver a Hoy: debe reflejar lo marcado y contar los cambios por enviar.
+4. Quitar el modo avión con la app abierta, esperar «Al día» y comprobar en la
+   agenda que el servidor tiene el trabajo. Ante un conflicto, no borrar la copia
+   local ni cerrar sesión sin revisarlo.
 
 ## Llegada y salida
 

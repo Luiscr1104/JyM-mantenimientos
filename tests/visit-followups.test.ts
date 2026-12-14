@@ -21,7 +21,8 @@ test('productos tienen unidades claras y cantidades con hasta dos decimales', ()
 });
 
 test('horas reales y duración usan la zona horaria de Costa Rica', () => {
-    assert.equal(formatTime('2026-11-19T15:00:00.000Z'), '09:00 a. m.');
+    // Cada versión de Node usa un espacio Unicode distinto dentro de «a. m.».
+    assert.equal(formatTime('2026-11-19T15:00:00.000Z').replace(/\s/g, ' '), '09:00 a. m.');
     assert.equal(formatVisitDuration('2026-11-19T15:00:00Z', '2026-11-19T16:25:00Z'), '1 h 25 min');
     assert.equal(formatVisitDuration(null, '2026-11-19T16:25:00Z'), null);
 });

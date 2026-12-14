@@ -251,7 +251,7 @@ export async function deliverDueReminders() {
             dueAt: task.dueAt,
             send: () => sendToDevice('water', task.id, task.dueAt, 'Revisar llave de llenado',
                 `${alias}: comprueba físicamente la llave y ciérrala si corresponde.`,
-                task.visitId ? `/panel/visitas/${task.visitId}` : `/panel/propiedades/${task.propertyId}`, device),
+                task.visitId ? `/panel#visita/${task.visitId}` : `/panel/propiedades/${task.propertyId}`, device),
         });
     }
     for (const { visit, alias } of pumps) {
@@ -261,7 +261,7 @@ export async function deliverDueReminders() {
             dueAt,
             send: () => sendToDevice('pump', visit.id, dueAt, 'Revisar temporizador de bomba',
                 `${alias}: verifica físicamente el estado de la bomba.`,
-                `/panel/visitas/${visit.id}`, device),
+                `/panel#visita/${visit.id}`, device),
         });
     }
     for (const alert of alerts) {

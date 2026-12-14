@@ -77,7 +77,7 @@ export default function ArrivalPrompt({ userId }: { userId: string }) {
                 {arrival ? `Llegaste a ${event.visit.name}` : `Saliste de ${event.visit.name}`}
             </p>
             <div className="mt-3 flex gap-2">
-                <a href={`/panel/visitas/${event.visit.id}?accion=${arrival ? 'llegada' : 'cerrar'}`}
+                <a href={`/panel?accion=${arrival ? 'llegada' : 'cerrar'}#visita/${event.visit.id}`}
                     className="panel-btn panel-btn-primary flex-1">
                     {arrival ? 'Marcar llegada' : 'Cerrar visita'}
                 </a>

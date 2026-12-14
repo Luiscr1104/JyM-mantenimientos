@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { offlineSyncSchema } from '../src/lib/offline-visit';
 import { hasOfflinePage, isOfflinePage } from '../src/lib/offline-navigation';
-import { isObsoleteLocalVisit, syncBody, todayVisitIds, type LocalVisit } from '../src/lib/automatic-visits';
+import { isObsoleteLocalVisit, syncBody, type LocalVisit } from '../src/lib/automatic-visits';
 import { emptyChecklist, getCompletionIssue } from '../src/lib/visit-work';
 
 const valid = () => ({
@@ -70,18 +70,16 @@ test('un día sin visitas vigentes descarta solo copias locales sin trabajo pend
     assert.equal(isObsoleteLocalVisit({ ...source, pending: true }, date, new Set()), false);
     assert.equal(isObsoleteLocalVisit({ ...source, conflict: 'Revisar' }, date, new Set()), false);
     assert.equal(isObsoleteLocalVisit({ ...source, completedAt: '2026-11-22T13:00:00Z' }, date, new Set()), false);
-    assert.deepEqual(todayVisitIds([source], date, null), [source.id]);
-    assert.deepEqual(todayVisitIds([source], date, []), []);
-    assert.deepEqual(todayVisitIds([source], date, ['otra-visita']), ['otra-visita']);
 });
 
-test('el shell guarda páginas de visitas, no respuestas API, y avisa sobre cierre pendiente', () => {
+test('el service worker guarda «Mi día», no respuestas API, y avisa sobre cierre pendiente', () => {
     const sw = readFileSync('public/sw.js', 'utf8');
-    assert.match(sw, /prefetch-visits/);
+    assert.match(sw, /prepare-shell/);
     assert.match(sw, /request\.mode === 'navigate'/);
-    assert.match(sw, /\/panel\/visitas\//);
+    assert.match(sw, /visita\//);
     assert.match(readFileSync('src/components/panel/VisitWorkspace.tsx', 'utf8'), /pendiente de confirmar en el servidor/);
-    assert.doesNotMatch(readFileSync('src/pages/panel/index.astro', 'utf8'), /OfflinePrep/);
+    // «Mi día» no puede depender de la base de datos: se sirve desde el teléfono.
+    assert.doesNotMatch(readFileSync('src/pages/panel/index.astro', 'utf8'), /@\/server\//);
     assert.match(readFileSync('src/components/panel/AutomaticVisitStatus.tsx', 'utf8'), /refreshToday\(userId\)/);
 });
 
@@ -116,95 +114,64 @@ test('una caché llena no impide mostrar la página recibida por internet', asyn
     await Promise.all(jobs);
 });
 
-test('con red lenta se abre la página preparada y la respuesta posterior actualiza la copia', async () => {
-    const handlers = new Map<string, (event: {
-        request: { method: string; url: string; mode: string };
-        respondWith: (response: Promise<Response>) => void;
-        waitUntil: (job: Promise<unknown>) => void;
-    }) => void>();
-    let finishNetwork!: (response: Response) => void;
-    const network = new Promise<Response>((resolve) => { finishNetwork = resolve; });
-    const saved: string[] = [];
-    runInNewContext(readFileSync('public/sw.js', 'utf8'), {
-        self: {
-            location: { origin: 'https://jym.test' },
-            addEventListener: (type: string, handler: (event: any) => void) => handlers.set(type, handler),
-        },
-        caches: {
-            match: async () => new Response('Copia local'),
-            open: async () => ({ put: async (_path: string, response: Response) => {
-                saved.push(await response.text());
-            } }),
-        },
-        fetch: async () => network,
-        Response, URL, AbortSignal, clearTimeout,
-        setTimeout: (callback: () => void) => { queueMicrotask(callback); },
-        console: { warn: () => {} },
-    });
-    let received!: Promise<Response>;
-    const jobs: Promise<unknown>[] = [];
-    handlers.get('fetch')!({
-        request: { method: 'GET', mode: 'navigate',
-            url: 'https://jym.test/panel/visitas/a8aff1e6-7759-494c-9423-6a6a3fbd2e26' },
-        respondWith: (response) => { received = response; },
-        waitUntil: (job) => { jobs.push(job); },
-    });
-    assert.equal(await (await received).text(), 'Copia local');
-    finishNetwork(new Response('Página nueva', { headers: { 'content-type': 'text/html' } }));
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await Promise.all(jobs);
-    assert.deepEqual(saved, ['Página nueva']);
-});
+type FetchEvent = {
+    request: { method: string; url: string; mode: string };
+    respondWith: (response: Promise<Response>) => void;
+    waitUntil: (job: Promise<unknown>) => void;
+};
 
-test('sin página preparada ni red se muestra un error con salida, no un spinner infinito', async () => {
-    const handlers = new Map<string, (event: {
-        request: { method: string; url: string; mode: string };
-        respondWith: (response: Promise<Response>) => void;
-        waitUntil: (job: Promise<unknown>) => void;
-    }) => void>();
+/** Ejecuta una navegación contra el service worker real. */
+async function navigateWith(url: string, network: () => Promise<Response>, saved: boolean) {
+    const handlers = new Map<string, (event: FetchEvent) => void>();
     runInNewContext(readFileSync('public/sw.js', 'utf8'), {
         self: {
             location: { origin: 'https://jym.test' },
-            addEventListener: (type: string, handler: (event: any) => void) => handlers.set(type, handler),
+            addEventListener: (type: string, handler: (event: FetchEvent) => void) => handlers.set(type, handler),
         },
-        caches: { match: async () => null },
-        fetch: async () => { throw new Error('Sin conexión'); },
-        Response, URL, AbortSignal, console: { warn: () => {} },
+        caches: { match: async () => saved ? new Response('Mi día guardado') : null },
+        fetch: network,
+        Response, URL, AbortSignal, Intl, setTimeout, clearTimeout, console: { warn: () => {} },
     });
     let received!: Promise<Response>;
     handlers.get('fetch')!({
-        request: { method: 'GET', mode: 'navigate', url: 'https://jym.test/panel/agenda' },
+        request: { method: 'GET', mode: 'navigate', url: `https://jym.test${url}` },
         respondWith: (response) => { received = response; },
         waitUntil: () => {},
     });
-    const response = await received;
+    return received;
+}
+
+const offline = async (): Promise<Response> => { throw new Error('Sin conexión'); };
+const visitPath = '/panel/visitas/a8aff1e6-7759-494c-9423-6a6a3fbd2e26';
+
+test('Hoy sale del teléfono sin esperar a la red', async () => {
+    const response = await navigateWith('/panel', () => new Promise(() => {}), true);
+    assert.equal(await response.text(), 'Mi día guardado');
+});
+
+test('sin página preparada ni red se muestra un error con salida, no un spinner infinito', async () => {
+    const response = await navigateWith('/panel/agenda', offline, false);
     assert.equal(response.status, 503);
     assert.match(await response.text(), /Esta página no está disponible sin conexión/);
 });
 
 test('sin red las secciones no preparadas permanecen en la pantalla actual', async () => {
     const date = '2026-11-23';
-    const visit = '/panel/visitas/a8aff1e6-7759-494c-9423-6a6a3fbd2e26';
-    const saved = new Set(['/panel', '/panel/ruta', visit, '/panel/agenda']);
-    const read = async (path: string) => path === '/panel/offline-ready'
-        ? new Response(JSON.stringify({ date })) : saved.has(path) ? new Response('Preparada') : undefined;
-    for (const path of ['/panel/agenda', '/panel/reportes', '/panel/clientes',
+    const visit = visitPath;
+    const read = async (path: string) => path === '/panel' ? new Response('Preparada') : undefined;
+    for (const path of ['/panel/agenda', '/panel/reportes', '/panel/clientes', '/panel/resumen',
         '/panel/ajustes', '/panel/leads', '/panel/sin-conexion']) {
         assert.equal(isOfflinePage(path), false);
         assert.equal(await hasOfflinePage(path, '', date, read), false);
     }
     assert.equal(await hasOfflinePage('/panel', '', date, read), true);
+    assert.equal(await hasOfflinePage('/panel', '?accion=cerrar', date, read), true);
     assert.equal(await hasOfflinePage('/panel/ruta', `?date=${date}`, date, read), true);
     assert.equal(await hasOfflinePage(visit, '', date, read), true);
     assert.equal(await hasOfflinePage(`${visit}/editar`, '', date, read), false);
-    assert.equal(await hasOfflinePage(visit, '?otro=1', date, read), false);
+    assert.equal(await hasOfflinePage(visit, '?servidor=1', date, read), false);
     assert.equal(await hasOfflinePage('/panel/ruta', '?date=2026-11-22', date, read), false);
-    assert.equal(await hasOfflinePage('/panel', '?otro=1', date, read), false);
-    assert.equal(await hasOfflinePage('/panel/ruta', '', date,
-        async (path) => path === '/panel/offline-ready'
-            ? new Response(JSON.stringify({ date: '2026-11-22' })) : read(path)), false);
-    assert.equal(await hasOfflinePage('/panel/ruta', '', date,
-        async (path) => path === '/panel/ruta' ? undefined : read(path)), false);
+    assert.equal(await hasOfflinePage('/panel', '', date, async () => undefined), false);
     const layout = readFileSync('src/layouts/PanelLayout.astro', 'utf8');
     assert.match(layout, /event\.preventDefault\(\);\s*void \(async \(\) =>/);
     assert.match(layout, /showOfflineNotice\(\)/);
@@ -212,112 +179,73 @@ test('sin red las secciones no preparadas permanecen en la pantalla actual', asy
 });
 
 test('Ruta no presenta el recorrido de otro día cuando falta red', async () => {
-    const handlers = new Map<string, (event: {
-        request: { method: string; url: string; mode: string };
-        respondWith: (response: Promise<Response>) => void;
-        waitUntil: (job: Promise<unknown>) => void;
-    }) => void>();
-    runInNewContext(readFileSync('public/sw.js', 'utf8'), {
-        self: {
-            location: { origin: 'https://jym.test' },
-            addEventListener: (type: string, handler: (event: any) => void) => handlers.set(type, handler),
-        },
-        caches: { match: async (path: string) => path === '/panel/offline-ready'
-            ? new Response(JSON.stringify({ date: '2026-11-22' })) : new Response('Ruta de ayer') },
-        fetch: async () => { throw new Error('Sin conexión'); },
-        Response, URL, AbortSignal, console: { warn: () => {} },
-    });
-    let received!: Promise<Response>;
-    handlers.get('fetch')!({
-        request: { method: 'GET', mode: 'navigate', url: 'https://jym.test/panel/ruta?date=2026-11-23' },
-        respondWith: (response) => { received = response; },
-        waitUntil: () => {},
-    });
-    assert.equal((await received).status, 503);
+    const response = await navigateWith('/panel/ruta?date=2000-01-01', offline, true);
+    assert.equal(response.status, 503);
 });
 
-test('si el servidor responde con error, la visita preparada sigue disponible', async () => {
-    const handlers = new Map<string, (event: {
-        request: { method: string; url: string; mode: string };
-        respondWith: (response: Promise<Response>) => void;
-        waitUntil: (job: Promise<unknown>) => void;
-    }) => void>();
-    runInNewContext(readFileSync('public/sw.js', 'utf8'), {
-        self: {
-            location: { origin: 'https://jym.test' },
-            addEventListener: (type: string, handler: (event: any) => void) => handlers.set(type, handler),
-        },
-        caches: { match: async () => new Response('Visita preparada') },
-        fetch: async () => new Response('Fallo del servidor', { status: 503 }),
-        Response, URL, AbortSignal, setTimeout, clearTimeout, console: { warn: () => {} },
-    });
-    let received!: Promise<Response>;
-    handlers.get('fetch')!({
-        request: { method: 'GET', mode: 'navigate',
-            url: 'https://jym.test/panel/visitas/a8aff1e6-7759-494c-9423-6a6a3fbd2e26' },
-        respondWith: (response) => { received = response; },
-        waitUntil: () => {},
-    });
-    assert.equal(await (await received).text(), 'Visita preparada');
+test('sin señal o con error del servidor, una visita se abre dentro de «Mi día»', async () => {
+    for (const network of [offline, async () => new Response('Fallo', { status: 503 })]) {
+        const response = await navigateWith(`${visitPath}?accion=llegada`, network, true);
+        assert.equal(response.status, 302);
+        assert.equal(response.headers.get('location'),
+            'https://jym.test/panel?accion=llegada#visita/a8aff1e6-7759-494c-9423-6a6a3fbd2e26');
+    }
 });
 
-test('la jornada solo figura lista si existen Hoy, Ruta, visitas y recursos', async () => {
+test('pedir la versión del servidor no la cambia por la del teléfono', async () => {
+    const response = await navigateWith(`${visitPath}?servidor=1`, offline, true);
+    assert.equal(response.status, 503);
+});
+
+test('«Mi día» solo se guarda cuando todos sus recursos ya están en el teléfono', async () => {
     type MessageEvent = {
-        data: { type: string; ids: string[]; date: string };
+        data: { type: string };
         ports: Array<{ postMessage: (data: any) => void }>;
         waitUntil: (job: Promise<unknown>) => void;
     };
-    // La versión de la caché cambia al actualizar el shell: se lee del propio SW.
-    const cacheName = /const CACHE = '([^']+)'/.exec(readFileSync('public/sw.js', 'utf8'))![1];
     const handlers = new Map<string, (event: MessageEvent) => void>();
-    const stores = new Map<string, Map<string, Response>>();
-    const cache = (name: string) => {
-        if (!stores.has(name)) stores.set(name, new Map());
-        const entries = stores.get(name)!;
-        return {
-            put: async (path: string, response: Response) => { entries.set(path, response); },
-            match: async (path: string) => entries.get(path)?.clone(),
-        };
+    const stored = new Map<string, Response>();
+    const files: Record<string, [string, string]> = {
+        '/panel': ['text/html', `<link href="/_astro/app.css"><astro-island component-url="/_astro/campo.js"
+            renderer-url="/_astro/react.js"></astro-island>`],
+        '/_astro/app.css': ['text/css', '@font-face{src:url(/_astro/inter.woff2)}'],
+        '/_astro/campo.js': ['text/javascript', 'const m=()=>import("./mapa.js"),d=["_astro/mapa.css"];'],
+        '/_astro/react.js': ['text/javascript', ''],
+        '/_astro/mapa.js': ['text/javascript', ''],
+        '/_astro/mapa.css': ['text/css', ''],
+        '/_astro/inter.woff2': ['font/woff2', ''],
+    };
+    let broken = '/_astro/mapa.js';
+    const cache = {
+        put: async (path: string, response: Response) => { stored.set(path, response.clone()); },
+        match: async (path: string) => stored.get(path)?.clone(),
     };
     runInNewContext(readFileSync('public/sw.js', 'utf8'), {
         self: {
             location: { origin: 'https://jym.test' },
             addEventListener: (type: string, handler: (event: MessageEvent) => void) => handlers.set(type, handler),
         },
-        caches: {
-            open: async (name: string) => cache(name),
-            delete: async (name: string) => stores.delete(name),
-        },
-        fetch: async (path: string) => path.startsWith('/_astro/')
-            ? new Response('export const ready = true')
-            : new Response('<script src="/_astro/campo.js"></script>', {
-                headers: { 'content-type': 'text/html' },
-            }),
+        caches: { open: async () => cache },
+        fetch: async (path: string) => path === broken || !files[path]
+            ? new Response('', { status: 404 })
+            : new Response(files[path][1], { headers: { 'content-type': files[path][0] } }),
         Response, URL, AbortSignal, console: { warn: () => {} },
     });
-    const id = 'a8aff1e6-7759-494c-9423-6a6a3fbd2e26';
-    const send = async (type: string, ids = [id]) => {
+    const prepare = async () => {
         let reply!: (value: any) => void;
         const result = new Promise<any>((resolve) => { reply = resolve; });
-        const jobs: Promise<unknown>[] = [];
         handlers.get('message')!({
-            data: { type, ids, date: '2026-11-22' },
-            ports: [{ postMessage: reply }],
-            waitUntil: (job) => { jobs.push(job); },
+            data: { type: 'prepare-shell' }, ports: [{ postMessage: reply }], waitUntil: () => {},
         });
         const data = await result;
-        await Promise.all(jobs);
+        await new Promise((resolve) => setImmediate(resolve));
         return data;
     };
-    assert.equal((await send('offline-status')).ready, false);
-    assert.equal((await send('prefetch-visits')).ok, true);
-    assert.deepEqual(Array.from((await send('offline-status')).available), [id]);
-    assert.equal((await send('offline-status')).ready, true);
-    assert.equal((await send('offline-status', [])).ready, false);
-    assert.equal((await send('prefetch-visits', [])).ok, true);
-    assert.equal((await send('offline-status', [])).ready, true);
-    stores.get(cacheName)!.delete('/_astro/campo.js');
-    assert.equal((await send('offline-status', [])).ready, false);
+    assert.equal((await prepare()).ok, false);
+    assert.equal(stored.has('/panel'), false);
+    broken = '';
+    assert.equal((await prepare()).ok, true);
+    assert.deepEqual([...stored.keys()].sort(), Object.keys(files).sort());
 });
 
 test('el protocolo de salida se mantiene antes de sincronizar', () => {

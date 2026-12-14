@@ -412,7 +412,7 @@ export default function VisitWorkspace({
             {local?.conflict && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-bold text-red-900">
                 Conflicto: {local.conflict} La copia local no se borrará. No continúes editando hasta revisar el registro con conexión.
                 <div className="mt-2 flex flex-wrap gap-3">
-                    <a href={`/panel/visitas/${id}`} target="_blank" rel="noopener noreferrer" className="underline">
+                    <a href={`/panel/visitas/${id}?servidor=1`} target="_blank" rel="noopener noreferrer" className="underline">
                         Comparar con el servidor ↗
                     </a>
                     <button type="button" className="underline" onClick={() => {
@@ -502,7 +502,7 @@ export default function VisitWorkspace({
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-900">
                     {local?.pending ? 'Salida local pendiente de sincronizar. No está confirmada en el servidor.' :
                         'Salida registrada. El trabajo y las horas están disponibles para consulta.'}
-                    <a href={`/panel/ruta?date=${date}`} className="mt-3 block font-bold text-sky-800 underline">Volver a la ruta</a>
+                    <a href="/panel" className="mt-3 block font-bold text-sky-800 underline">Volver a Hoy</a>
                 </div>
             )}
             {status === 'skipped' && (
@@ -513,7 +513,7 @@ export default function VisitWorkspace({
             {status === 'in_progress' && stillOpen.map((visit) => (
                 <div key={visit.id} role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
                     {visit.name} sigue abierta. ¿Olvidaste marcar la salida?
-                    <a href={`/panel/visitas/${visit.id}?accion=cerrar`} className="mt-2 block font-bold underline">
+                    <a href={`/panel?accion=cerrar#visita/${visit.id}`} className="mt-2 block font-bold underline">
                         Cerrarla ahora
                     </a>
                 </div>
@@ -623,11 +623,10 @@ export default function VisitWorkspace({
 
             {(editable || status === 'completed' || initialWaterTasks.length > 0) && <WaterFillWidget initial={initialWaterTasks}
                 visitId={id} propertyId={propertyId} propertyName={propertyName}
-                canCreate={editable && typeof navigator !== 'undefined' && navigator.onLine && !local?.pending} />}
-            {editable && (typeof navigator === 'undefined' || !navigator.onLine || local?.pending) && (
+                canCreate={editable} />}
+            {editable && local?.pending && (
                 <p className="text-xs text-amber-900">
-                    Las tareas de llaves de llenado y los seguimientos se agendan al volver la conexión
-                    y después de confirmar esta visita en el servidor. Usa una alarma del teléfono.
+                    El seguimiento se agenda después de confirmar esta visita en el servidor.
                 </p>
             )}
 

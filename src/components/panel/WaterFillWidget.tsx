@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Droplets } from 'lucide-react';
+import { applyWater, enqueue, flushOutbox, readOutbox } from '@/lib/outbox';
 
 export interface OpenWaterTask {
     id: string;
@@ -48,54 +49,61 @@ export default function WaterFillWidget({
         return () => window.clearInterval(interval);
     }, []);
 
+    const userId = () => document.querySelector('main')?.getAttribute('data-user-id') ?? '';
+
+    // Lo pendiente de enviar se suma a lo último conocido del servidor.
+    const snapshot = JSON.stringify(initial);
+    React.useEffect(() => {
+        const mine = (task: OpenWaterTask) =>
+            (!visitId && !propertyId) || task.propertyId === propertyId || task.visitId === visitId;
+        setTasks(applyWater(JSON.parse(snapshot), readOutbox(userId())).filter(mine));
+    }, [snapshot, visitId, propertyId]);
+
+    async function send(success: string) {
+        const id = userId();
+        const errors = navigator.onLine ? await flushOutbox(id) : [];
+        if (errors.length) setError(errors.join(' '));
+        if (readOutbox(id).length) {
+            setMessage('Guardado en el teléfono. Sin señal el servidor no avisará: pon una alarma.');
+        } else if (!errors.length) {
+            setMessage(success);
+            window.dispatchEvent(new Event('jym-prepare-now'));
+        }
+    }
+
     async function create(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!propertyId || !propertyName) return;
-        if (!navigator.onLine) { setError('Registra la llave al recuperar internet; mientras tanto usa una alarma del teléfono.'); return; }
         setBusy(true);
         setError('');
         setMessage('');
         try {
-            const response = await fetch('/api/panel/water-fill', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: AbortSignal.timeout(12_000),
-                body: JSON.stringify({
-                    ...(visitId ? { visitId } : { propertyId }),
-                    minutes: Number(minutes),
-                }),
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error ?? 'No se pudo guardar la tarea.');
-            setTasks((current) => [...current, { ...data.task, propertyName }]);
-            setMessage('Llave registrada. La tarea seguirá en Hoy hasta confirmar su cierre.');
-        } catch (reason) {
-            setError(reason instanceof DOMException && reason.name === 'TimeoutError'
-                ? 'La red tardó demasiado. Comprueba si la llave ya aparece antes de volver a registrarla.'
-                : reason instanceof Error ? reason.message : 'Error de conexión.');
+            const action = {
+                type: 'water-open' as const, id: crypto.randomUUID(), propertyName, propertyId,
+                ...(visitId && { visitId }), minutes: Number(minutes), at: new Date().toISOString(),
+            };
+            enqueue(userId(), action);
+            setTasks((current) => applyWater(current, [action]));
+            await send('Llave registrada. La tarea seguirá en Hoy hasta confirmar su cierre.');
+        } catch {
+            setError('No se pudo guardar en el teléfono. Pon una alarma y revisa la llave.');
         } finally {
             setBusy(false);
         }
     }
 
     async function close(id: string) {
-        if (!navigator.onLine) { setError('Comprueba físicamente la llave y confirma su cierre al recuperar internet.'); return; }
         if (!window.confirm('¿Comprobaste físicamente que la llave quedó cerrada?')) return;
         setBusy(true);
         setError('');
         setMessage('');
         try {
-            const response = await fetch(`/api/panel/water-fill/${id}/close`, {
-                method: 'POST', signal: AbortSignal.timeout(12_000),
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error ?? 'No se pudo cerrar la tarea.');
-            setTasks((current) => current.filter((task) => task.id !== id));
-            setMessage('Llave cerrada y confirmada.');
-        } catch (reason) {
-            setError(reason instanceof DOMException && reason.name === 'TimeoutError'
-                ? 'La red tardó demasiado. Comprueba si la llave sigue pendiente antes de repetir el cierre.'
-                : reason instanceof Error ? reason.message : 'Error de conexión.');
+            const action = { type: 'water-close' as const, id, at: new Date().toISOString() };
+            enqueue(userId(), action);
+            setTasks((current) => applyWater(current, [action]));
+            await send('Llave cerrada y confirmada.');
+        } catch {
+            setError('No se pudo guardar en el teléfono. Vuelve a intentarlo.');
         } finally {
             setBusy(false);
         }

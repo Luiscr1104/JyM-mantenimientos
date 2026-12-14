@@ -19,8 +19,6 @@ teléfono). Node 24, **pnpm** (no npm/yarn). Alias `@/*` → `src/*`.
 - `pnpm check` — tipos Astro/TS. Ejecutar tras cambios.
 - Tests: `pnpm exec tsx --test tests/<archivo>.test.ts` (node:test +
   assert/strict). Todos: `pnpm exec tsx --test tests/*.test.ts`.
-  Con Node 26 falla 1 de `visit-followups` (hora “09:00 a. m.”, al parecer por
-  un espacio Unicode distinto); no es un fallo de tus cambios.
 - `pnpm build` — build de producción.
 - `pnpm db:generate` / `pnpm db:migrate` — migraciones Drizzle en `drizzle/`.
 
@@ -42,6 +40,12 @@ teléfono). Node 24, **pnpm** (no npm/yarn). Alias `@/*` → `src/*`.
   `astro:env/server` / `astro:env/client`. Variable nueva → agregarla al schema,
   a `.env.example` y a la tabla del README.
 - `public/sw.js` — service worker de la PWA (modo offline).
+- Offline «primero el teléfono»: `/panel` (`components/panel/field/`) no consulta
+  la base en el servidor; lee IndexedDB (visitas, `lib/automatic-visits.ts`),
+  `lib/field-day.ts` y la cola `lib/outbox.ts`. El panel de oficina está en
+  `/panel/resumen`. Al cambiar las cachés del SW, subir `CACHE` y `PAGES` juntas.
+- ⚠️ `pnpm add`/`install` re-resuelve las dependencias con `latest` (p. ej. sube
+  `@astrojs/react` de versión mayor): revisar `git diff pnpm-lock.yaml`.
 - `astro.config.mjs` tiene `checkOrigin` + `allowedDomains`: cuidado al tocar
   formularios POST / CSRF.
 

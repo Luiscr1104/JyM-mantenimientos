@@ -6,6 +6,12 @@ import type { ProductKey } from './products';
 export interface OfflineVisit {
     id: string;
     propertyName: string;
+    // Opcionales: las copias guardadas antes no los tienen.
+    propertyId?: string;
+    clientName?: string;
+    lat?: number | null;
+    lng?: number | null;
+    orderIndex?: number;
     address: string;
     gateCode: string | null;
     accessNotes: string | null;

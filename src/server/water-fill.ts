@@ -38,12 +38,22 @@ export async function listWaterTaskHistory(propertyId: string) {
 }
 
 export async function createWaterTask(input: z.infer<typeof waterFillInputSchema>, userId: string) {
+    const now = Date.now();
+    const openedAt = input.openedAt ? new Date(input.openedAt) : new Date(now);
+    if (openedAt.getTime() > now + 5 * 60_000 || openedAt.getTime() < now - 2 * 24 * 3600_000) {
+        throw new VisitWorkError('La hora de apertura parece incorrecta. Revisa el reloj del teléfono.', 400);
+    }
     return db.transaction(async (tx) => {
+        if (input.id) {
+            const [sent] = await tx.select().from(waterFillTasks).where(eq(waterFillTasks.id, input.id)).limit(1);
+            if (sent) return sent;
+        }
         let propertyId: string;
         if (input.visitId) {
             const [visit] = await tx.select().from(visits).where(eq(visits.id, input.visitId)).for('update');
             if (!visit) throw new VisitWorkError('Visita no encontrada', 404);
-            if (visit.status !== 'in_progress') {
+            // Si se abrió sin señal, la visita puede haberse cerrado antes de enviar la llave.
+            if (visit.status !== 'in_progress' && !(input.openedAt && visit.status === 'completed')) {
                 throw new VisitWorkError('Inicia la visita antes de dejar la llave abierta.');
             }
             propertyId = visit.propertyId;
@@ -59,8 +69,10 @@ export async function createWaterTask(input: z.infer<typeof waterFillInputSchema
             .limit(1);
         if (existing) throw new VisitWorkError('Ya hay una llave pendiente de cerrar en esta propiedad.');
 
-        const dueAt = new Date(Date.now() + input.minutes * 60_000);
+        const dueAt = new Date(openedAt.getTime() + input.minutes * 60_000);
         const [row] = await tx.insert(waterFillTasks).values({
+            ...(input.id && { id: input.id }),
+            createdAt: openedAt,
             propertyId,
             visitId: input.visitId ?? null,
             delayMinutes: input.minutes,
@@ -71,11 +83,19 @@ export async function createWaterTask(input: z.infer<typeof waterFillInputSchema
     });
 }
 
-export async function closeWaterTask(id: string, userId: string) {
+export async function closeWaterTask(id: string, userId: string, closedAt?: Date) {
+    const now = Date.now();
+    const at = closedAt && closedAt.getTime() <= now + 5 * 60_000 && closedAt.getTime() > now - 2 * 24 * 3600_000
+        ? closedAt : new Date(now);
     const [row] = await db.update(waterFillTasks)
-        .set({ closedAt: new Date(), closedBy: userId })
+        .set({ closedAt: at, closedBy: userId })
         .where(and(eq(waterFillTasks.id, id), isNull(waterFillTasks.closedAt)))
         .returning();
-    if (!row) throw new VisitWorkError('La tarea ya fue cerrada o no existe.', 409);
+    if (!row) {
+        // Repetir un cierre ya guardado no es un error.
+        const [closed] = await db.select().from(waterFillTasks).where(eq(waterFillTasks.id, id)).limit(1);
+        if (closed) return closed;
+        throw new VisitWorkError('La tarea no existe.', 404);
+    }
     return row;
 }

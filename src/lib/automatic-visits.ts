@@ -1,5 +1,6 @@
 import type { OfflineVisit } from './offline-visit';
 import { getToday } from './dates';
+import { saveDayExtras, type DayExtras } from './field-day';
 
 // Este almacén no usa PIN: la protección depende del bloqueo del dispositivo.
 // Cada registro pertenece al usuario autenticado. Nunca se cachean respuestas API.
@@ -134,17 +135,13 @@ export function isObsoleteLocalVisit(visit: LocalVisit, date: string, currentIds
         !visit.pending && !visit.conflict && !visit.completedAt;
 }
 
-export function todayVisitIds(visits: LocalVisit[], date: string, verifiedIds: string[] | null): string[] {
-    return verifiedIds ?? visits.filter((visit) => visit.date === date && !visit.completedAt)
-        .map((visit) => visit.id);
-}
-
 export async function refreshToday(userId: string): Promise<string[]> {
     const response = await fetch('/api/panel/offline/prepare', {
         cache: 'no-store', signal: AbortSignal.timeout(12_000),
     });
+    if (response.status === 401) throw new Error('La sesión venció. Volvé a entrar para enviar los cambios.');
     if (!response.ok) throw new Error(`El servidor respondió ${response.status}. Las visitas locales siguen guardadas.`);
-    const data = await response.json() as { userId: string; visits: OfflineVisit[] };
+    const data = await response.json() as { userId: string; visits: OfflineVisit[]; day?: DayExtras };
     if (data.userId !== userId || !Array.isArray(data.visits)) throw new Error('Sesión inesperada.');
     const date = getToday();
     const currentIds = new Set(data.visits.map((visit) => visit.id));
@@ -165,6 +162,9 @@ export async function refreshToday(userId: string): Promise<string[]> {
             if (!current?.pending && !current?.conflict && !current?.completedAt &&
                 (current?.expectedUpdatedAt !== visit.expectedUpdatedAt ||
                     current?.propertyName !== visit.propertyName ||
+                    current?.clientName !== visit.clientName ||
+                    current?.orderIndex !== visit.orderIndex ||
+                    current?.lat !== visit.lat || current?.lng !== visit.lng ||
                     current?.address !== visit.address ||
                     current?.gateCode !== visit.gateCode ||
                     current?.accessNotes !== visit.accessNotes ||
@@ -173,5 +173,7 @@ export async function refreshToday(userId: string): Promise<string[]> {
             }
         });
     }
+    if (data.day) saveDayExtras(userId, data.day);
+    window.dispatchEvent(new CustomEvent('jym-visits-changed'));
     return [...currentIds];
 }
