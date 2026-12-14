@@ -3,7 +3,7 @@ import { db, routePlans, visits, type RoutePlan, type RouteStop } from '@/db';
 import type { RouteOrigin } from '@/db/schema';
 import { getToday } from '@/lib/dates';
 import { optimizeRoute, routeForFixedOrder } from '@/lib/google-routes';
-import { movePendingVisit, orderPendingVisits, type RouteMove } from '@/lib/route-order';
+import { applyPendingOrder, movePendingVisit, orderPendingVisits, type RouteMove } from '@/lib/route-order';
 import { getSettings } from './settings';
 import { listVisitsByDate, type VisitWithProperty } from './visits';
 
@@ -22,6 +22,17 @@ export async function clearRoutePlan(date: string) {
 }
 
 export async function reorderDayRoute(date: string, visitId: string, move: RouteMove): Promise<boolean> {
+    return saveDayOrder(date, (ordered) => movePendingVisit(ordered, visitId, move));
+}
+
+/** Guarda de una vez el orden completo de las paradas pendientes. */
+export async function setDayRouteOrder(date: string, visitIds: string[]): Promise<boolean> {
+    return saveDayOrder(date, (ordered) => applyPendingOrder(ordered, visitIds));
+}
+
+type PendingRow = { visit: { id: string } };
+
+async function saveDayOrder(date: string, reorder: (ordered: PendingRow[]) => PendingRow[] | null): Promise<boolean> {
     const result = await db.transaction(async (tx) => {
         const dayVisits = await tx.select().from(visits)
             .where(eq(visits.scheduledFor, date))
@@ -32,13 +43,14 @@ export async function reorderDayRoute(date: string, visitId: string, move: Route
         const pending = dayVisits.filter((visit) => visit.status === 'scheduled')
             .map((visit) => ({ visit }));
         const ordered = orderPendingVisits(pending, plan?.stops);
-        const moved = movePendingVisit(ordered, visitId, move);
+        const moved = reorder(ordered);
         if (!moved) return null;
 
         // Conservar las visitas no pendientes en sus posiciones relativas.
         const pendingInNewOrder = [...moved];
+        const byId = new Map(dayVisits.map((visit) => [visit.id, visit]));
         const all = dayVisits.map((visit) =>
-            visit.status === 'scheduled' ? pendingInNewOrder.shift()!.visit : visit,
+            visit.status === 'scheduled' ? byId.get(pendingInNewOrder.shift()!.visit.id)! : visit,
         );
         const now = new Date();
         for (let index = 0; index < all.length; index += 1) {

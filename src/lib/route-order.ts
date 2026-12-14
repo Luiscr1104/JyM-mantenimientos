@@ -28,3 +28,11 @@ export function movePendingVisit<T extends { visit: { id: string } }>(
     result.splice(move === 'down' ? index + 1 : result.length, 0, row);
     return result;
 }
+
+/** Reordena según `ids`; `null` si no son exactamente las mismas paradas (la ruta cambió). */
+export function applyPendingOrder<T extends { visit: { id: string } }>(ordered: T[], ids: string[]): T[] | null {
+    const byId = new Map(ordered.map((row) => [row.visit.id, row]));
+    if (ids.length !== ordered.length || new Set(ids).size !== ids.length) return null;
+    const result = ids.flatMap((id) => byId.get(id) ?? []);
+    return result.length === ordered.length ? result : null;
+}

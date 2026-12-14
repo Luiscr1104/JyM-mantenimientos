@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { movePendingVisit, orderPendingVisits } from '../src/lib/route-order';
+import { applyPendingOrder, movePendingVisit, orderPendingVisits } from '../src/lib/route-order';
 
 const visits = ['a', 'b', 'c', 'd'].map((id) => ({ visit: { id } }));
 const ids = (rows: typeof visits) => rows.map(({ visit }) => visit.id);
@@ -29,4 +29,16 @@ test('no se puede mover una visita inexistente ni la última', () => {
     assert.equal(movePendingVisit(visits, 'missing', 'down'), null);
     assert.equal(movePendingVisit(visits, 'd', 'end'), null);
     assert.deepEqual(ids(visits), ['a', 'b', 'c', 'd']);
+});
+
+test('se puede aplicar un orden completo sin tocar el original', () => {
+    assert.deepEqual(ids(applyPendingOrder(visits, ['d', 'b', 'a', 'c'])!), ['d', 'b', 'a', 'c']);
+    assert.deepEqual(ids(visits), ['a', 'b', 'c', 'd']);
+});
+
+test('se rechaza un orden con paradas faltantes, sobrantes o repetidas', () => {
+    assert.equal(applyPendingOrder(visits, ['a', 'b', 'c']), null);
+    assert.equal(applyPendingOrder(visits, ['a', 'b', 'c', 'd', 'e']), null);
+    assert.equal(applyPendingOrder(visits, ['a', 'b', 'c', 'e']), null);
+    assert.equal(applyPendingOrder(visits, ['a', 'b', 'c', 'c']), null);
 });

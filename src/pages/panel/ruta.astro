@@ -3,6 +3,7 @@ import PanelLayout from '@/layouts/PanelLayout.astro';
 import PageHeader from '@/components/panel/PageHeader.astro';
 import DateNav from '@/components/panel/DateNav.astro';
 import RouteMap from '@/components/panel/RouteMap';
+import RouteOrderEditor from '@/components/panel/RouteOrderEditor';
 import { getToday, isValidDate } from '@/lib/dates';
 import { workTypesLabel } from '@/lib/visit-types';
 import { formatDistance, formatDuration, formatTime, formatVisitDuration, visitStatusLabel, visitStatusStyle } from '@/lib/format';
@@ -270,9 +271,16 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
 
                 {pendingVisits.length > 0 && <section>
                     <h2 class="mb-3 text-base font-extrabold text-slate-900">Orden de paradas</h2>
-                    {ordered.length > 1 && (
-                        <p class="mb-3 text-sm text-slate-600">Mueve una parada hacia abajo o déjala para el final del día.</p>
-                    )}
+                    <RouteOrderEditor
+                        client:load
+                        date={date}
+                        stops={ordered.map((row) => ({
+                            id: row.visit.id,
+                            name: row.property.alias,
+                            clientName: row.client.name,
+                            hasLocation: row.property.lat != null && row.property.lng != null,
+                        }))}
+                    >
                     <ol class="grid grid-cols-1 gap-2 sm:gap-3">
                         {ordered.map((row, index) => (
                             <li id={`visita-${row.visit.id}`} class="min-w-0 scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
@@ -317,24 +325,6 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                                         )}
                                     </div>
                                 </div>
-                                {index < ordered.length - 1 && (
-                                    <form method="POST" action="/api/panel/route/reorder" class="mt-3 flex flex-wrap gap-2">
-                                        <input type="hidden" name="date" value={date} />
-                                        <input type="hidden" name="visitId" value={row.visit.id} />
-                                        <button type="submit" name="move" value="down"
-                                            aria-label={`Bajar ${row.property.alias} una posición`}
-                                            class="panel-btn panel-btn-secondary min-h-11 px-3 text-sm">
-                                            ↓ Bajar
-                                        </button>
-                                        {index < ordered.length - 2 && (
-                                            <button type="submit" name="move" value="end"
-                                                aria-label={`Enviar ${row.property.alias} al final`}
-                                                class="panel-btn panel-btn-secondary min-h-11 px-3 text-sm">
-                                                Enviar al final
-                                            </button>
-                                        )}
-                                    </form>
-                                )}
                                 {row.property.gateCode && (
                                     <p class="mt-2 max-w-full break-words rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600">
                                         Portón: {row.property.gateCode}
@@ -367,6 +357,7 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                             </li>
                         ))}
                     </ol>
+                    </RouteOrderEditor>
                 </section>}
                 {completedVisits.length > 0 && (
                     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
