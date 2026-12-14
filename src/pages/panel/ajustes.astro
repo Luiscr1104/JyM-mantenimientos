@@ -3,6 +3,7 @@ import PanelLayout from '@/layouts/PanelLayout.astro';
 import PageHeader from '@/components/panel/PageHeader.astro';
 import SettingsForm from '@/components/panel/SettingsForm';
 import PushSettings from '@/components/panel/PushSettings';
+import GpsSettings from '@/components/panel/GpsSettings';
 import InstallApp from '@/components/panel/InstallApp';
 import VoiceSettings from '@/components/panel/VoiceSettings';
 import { getSettings } from '@/server/settings';
@@ -41,6 +42,7 @@ const error = Astro.url.searchParams.get('error');
 
         <div class="space-y-4">
             <VoiceSettings client:load />
+            <GpsSettings client:load />
             <InstallApp client:load />
             {Astro.locals.profile?.role === 'owner' && (
                 <a href="/panel/ewelink" class="block rounded-2xl border border-slate-200 bg-white p-5 text-sm font-bold text-sky-800 underline shadow-sm">

@@ -67,3 +67,10 @@ export function getCompletionIssue(
     }
     return null;
 }
+
+/** Marca de una vez las tareas del tipo de trabajo y los pasos de salida. */
+export function markAllDone(checklist: WorkChecklist, workTypes: readonly WorkType[]): WorkChecklist {
+    const result = { ...checklist };
+    for (const { key } of [...tasksForTypes(workTypes), ...EXIT_STEPS]) result[key] = true;
+    return result;
+}

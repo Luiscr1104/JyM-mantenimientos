@@ -1,8 +1,8 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db, routePlans, visits, type RoutePlan, type RouteStop } from '@/db';
 import type { RouteOrigin } from '@/db/schema';
 import { getToday } from '@/lib/dates';
-import { optimizeRoute } from '@/lib/google-routes';
+import { optimizeRoute, routeForFixedOrder } from '@/lib/google-routes';
 import { movePendingVisit, orderPendingVisits, type RouteMove } from '@/lib/route-order';
 import { getSettings } from './settings';
 import { listVisitsByDate, type VisitWithProperty } from './visits';
@@ -22,7 +22,7 @@ export async function clearRoutePlan(date: string) {
 }
 
 export async function reorderDayRoute(date: string, visitId: string, move: RouteMove): Promise<boolean> {
-    return db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
         const dayVisits = await tx.select().from(visits)
             .where(eq(visits.scheduledFor, date))
             .orderBy(asc(visits.orderIndex), asc(visits.createdAt), asc(visits.id))
@@ -33,7 +33,7 @@ export async function reorderDayRoute(date: string, visitId: string, move: Route
             .map((visit) => ({ visit }));
         const ordered = orderPendingVisits(pending, plan?.stops);
         const moved = movePendingVisit(ordered, visitId, move);
-        if (!moved) return false;
+        if (!moved) return null;
 
         // Conservar las visitas no pendientes en sus posiciones relativas.
         const pendingInNewOrder = [...moved];
@@ -53,7 +53,7 @@ export async function reorderDayRoute(date: string, visitId: string, move: Route
             const stops = moved.flatMap(({ visit }) => {
                 const stop = stopsByVisitId.get(visit.id);
                 return stop ? [stop] : [];
-            }).map((stop, index) => ({ ...stop, order: index }));
+            }).map(({ legMeters, legSeconds, ...stop }, index) => ({ ...stop, order: index }));
             await tx.update(routePlans).set({
                 stops,
                 source: 'manual',
@@ -62,9 +62,33 @@ export async function reorderDayRoute(date: string, visitId: string, move: Route
                 polyline: null,
                 updatedAt: now,
             }).where(eq(routePlans.id, plan.id));
+            return { plan: plan.origin ? { id: plan.id, origin: plan.origin, stops, updatedAt: now } : null };
         }
-        return true;
+        return { plan: null };
     });
+    if (!result) return false;
+
+    // Google se consulta fuera de la transacción para no retener filas mientras responde.
+    if (result.plan) {
+        const { id, origin, stops, updatedAt } = result.plan;
+        const road = await routeForFixedOrder(origin, stops);
+        if (road) {
+            await db.update(routePlans).set({
+                stops: withLegs(stops, road.legs),
+                distanceMeters: road.distanceMeters,
+                durationSeconds: road.durationSeconds,
+                polyline: road.polyline,
+                updatedAt: new Date(),
+            }).where(and(eq(routePlans.id, id), eq(routePlans.updatedAt, updatedAt)));
+        }
+    }
+    return true;
+}
+
+function withLegs(stops: RouteStop[], legs: Array<{ distanceMeters: number; durationSeconds: number }>): RouteStop[] {
+    return stops.map((stop, index) => legs[index]
+        ? { ...stop, legMeters: legs[index].distanceMeters, legSeconds: legs[index].durationSeconds }
+        : stop);
 }
 
 export interface OptimizedDay {
@@ -137,13 +161,13 @@ export async function optimizeDayRoute(date: string, start: RouteStart = { kind:
             .where(eq(visits.id, all[index].visit.id));
     }
 
-    const stops: RouteStop[] = ordered.map((row, index) => ({
+    const stops: RouteStop[] = withLegs(ordered.map((row, index) => ({
         visitId: row.visit.id,
         propertyId: row.property.id,
         order: index,
         lat: row.property.lat as number,
         lng: row.property.lng as number,
-    }));
+    })), result.legs);
 
     const [plan] = await db
         .insert(routePlans)

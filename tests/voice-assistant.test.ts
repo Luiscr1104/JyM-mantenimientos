@@ -136,15 +136,18 @@ test('recordatorios sin hora se ven hoy; con hora se programan solo si no pasó 
 
 test('inicio y cierre por voz exigen confirmación y cierre comprueba bomba y salida', () => {
     const server = readFileSync('src/server/voice-assistant.ts', 'utf8');
+    const agent = readFileSync('src/server/voice-agent.ts', 'utf8');
     const work = readFileSync('src/server/visit-work.ts', 'utf8');
     const reminders = readFileSync('src/server/personal-reminders.ts', 'utf8');
-    assert.match(server, /action: 'start_visit'/);
-    assert.match(server, /nextChecklistStep/);
+    assert.match(agent, /action: 'start_visit'/);
+    assert.match(agent, /pumpStartedAt && !visit\.pumpStoppedAt/);
     assert.match(server, /voiceConfirmation\(confirmation\) !== 'confirm'/);
     assert.match(server, /completeVisitByVoice\(row\.visit\.id, userId, preview\.checkedKeys/);
-    assert.match(work, /getCompletionIssue\(checklist, current\.pendingReason/);
+    assert.match(work, /getCompletionIssue\(checklist, reason/);
     assert.match(work, /pumpStartedAt && !current\.pumpStoppedAt/);
     assert.match(reminders, /eq\(personalReminders\.userId, userId\)/);
+    // El agente solo propone: nunca escribe en la base.
+    assert.doesNotMatch(agent, /\.insert\(|\.update\(|\.delete\(|createVisit\(|applyVisitAction|completeVisitByVoice|correctVisitTimes|createMyReminder/);
 });
 
 test('consultas de visitas resuelven fechas pasadas sin inventar el año', () => {
@@ -175,27 +178,21 @@ test('cloro mensual y horas semanales respetan cambios de año y datos incomplet
     assert.equal(visitMinutes(null, new Date()), null);
 });
 
-test('las seis consultas de lectura preservan propiedad y solo leen registros', () => {
-    const server = readFileSync('src/server/voice-assistant.ts', 'utf8');
+test('las consultas de lectura solo leen registros', () => {
+    const agent = readFileSync('src/server/voice-agent.ts', 'utf8');
     const queries = readFileSync('src/server/assistant-visit-queries.ts', 'utf8');
-    const ui = readFileSync('src/components/panel/VoiceConversation.tsx', 'utf8');
-    for (const action of ['visit_summary', 'today_briefing', 'property_pending',
-        'visit_compare', 'chlorine_month', 'visit_duration']) assert.match(server, new RegExp(action));
-    assert.match(server, /userId, propertyId: row\.property\.id, date: result\.date/);
-    assert.match(server, /continueRead\(text, userId, contextToken\.slice\(2\)\)/);
-    assert.match(server, /continueClarification\(text, userId, contextToken\)/);
-    assert.match(server, /selection\.mode === 'previous' && action !== 'visit_compare'/);
-    assert.match(ui, /contextRef\.current = answer\.contextToken \?\? null/);
+    for (const action of ['visit_summary', 'pendientes_de_hoy', 'property_pending',
+        'visit_compare', 'chlorine_month', 'visit_duration']) assert.match(agent, new RegExp(action));
     assert.match(queries, /eq\(personalReminders\.userId, userId\)/);
     assert.match(queries, /productSummary\(products\)/);
     assert.match(queries, /visitMinutes\(startedAt, leftAt\)/);
     assert.doesNotMatch(queries, /\.insert\(|\.update\(|\.delete\(/);
 });
 
-test('la confirmación hablada exige una frase inequívoca', () => {
+test('la confirmación acepta un sí natural pero no frases con algo más', () => {
     assert.equal(voiceConfirmation('Sí, confirmo.'), 'confirm');
     assert.equal(voiceConfirmation('Confirmo la visita'), 'confirm');
-    assert.equal(voiceConfirmation('sí'), 'unknown');
+    for (const yes of ['sí', 'Dale', 'listo', 'correcto', 'hágale']) assert.equal(voiceConfirmation(yes), 'confirm');
     assert.equal(voiceConfirmation('ok'), 'unknown');
     assert.equal(voiceConfirmation('No, cancelar'), 'unknown');
     assert.equal(voiceConfirmation('No cancelar'), 'unknown');
@@ -207,24 +204,17 @@ test('la voz propone antes de crear; el servidor también valida la confirmació
     const server = readFileSync('src/server/voice-assistant.ts', 'utf8');
     const ui = readFileSync('src/components/panel/VoiceConversation.tsx', 'utf8');
     const device = readFileSync('src/lib/device-voice.ts', 'utf8');
-    assert.match(server, /return \{\s*kind: 'preview'/);
+    assert.match(server, /return \{ kind: 'preview'/);
     assert.match(server, /voiceConfirmation\(confirmation\) !== 'confirm'/);
     assert.match(server, /await createVisit\(/);
-    assert.match(server, /requestedVisitDate\(text, date\)/);
     assert.match(server, /preview\.date < getToday\(\)/);
-    assert.match(server, /clarificationOption\(text\)/);
-    assert.match(server, /requestedWeek\(intent, date\)/);
-    assert.match(server, /contextToken\) return continueClarification/);
-    assert.match(server, /property\.id === id/);
-    assert.match(server, /signedToken\(\{ \.\.\.context, candidateIds:/);
-    assert.doesNotMatch(server, /listPropertyProducts\(/);
+    assert.match(readFileSync('src/server/voice-agent.ts', 'utf8'), /requestedVisitDate\(phrase, today\)/);
     assert.match(ui, /previewHeardRef\.current/);
     assert.match(device, /synth\.speak\(utterance\)/);
     assert.match(device, /utterance\.onend/);
     assert.match(ui, /piperPlayer\.speak\(/);
     assert.match(ui, /\/panel\/ajustes#voz/);
     assert.match(ui, /startRecording\(false, true\)/);
-    assert.match(ui, /contextRef\.current = answer\.contextToken/);
     assert.match(ui, /postJson\('\/api\/panel\/assistant\/confirm', \{ token, confirmation \}\)/);
     assert.doesNotMatch(ui, /<textarea|answer\.message\}<\/p>/);
     assert.match(ui, /MediaRecorder\.isTypeSupported/);

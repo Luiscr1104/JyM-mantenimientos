@@ -97,7 +97,7 @@ export async function completeVisit(id: string, actorId?: string) {
 }
 
 /** Completar solo pasos atestiguados uno a uno en un contexto firmado; nunca encender/apagar equipos. */
-export async function completeVisitByVoice(id: string, actorId: string, checkedKeys: string[]) {
+export async function completeVisitByVoice(id: string, actorId: string, checkedKeys: string[], pendingReason?: string) {
     const result = await db.transaction(async (tx) => {
         const [current] = await tx.select().from(visits).where(eq(visits.id, id)).for('update');
         if (!current || current.status !== 'in_progress') throw new VisitWorkError('La visita ya no está en curso.');
@@ -106,12 +106,13 @@ export async function completeVisitByVoice(id: string, actorId: string, checkedK
             new Set(checkedKeys).size !== checkedKeys.length) throw new VisitWorkError('Pasos inválidos.');
         const checklist = normalizeChecklist(current.checklist);
         for (const key of checkedKeys as Array<keyof typeof checklist>) checklist[key] = true;
-        const issue = getCompletionIssue(checklist, current.pendingReason,
+        const reason = pendingReason ?? current.pendingReason;
+        const issue = getCompletionIssue(checklist, reason,
             Boolean(current.pumpStartedAt && !current.pumpStoppedAt), current.workTypes);
         if (issue) throw new VisitWorkError(issue);
         const now = new Date();
         const [row] = await tx.update(visits).set({
-            checklist, status: 'completed', completedAt: now, leftAt: now, updatedAt: now,
+            checklist, pendingReason: reason, status: 'completed', completedAt: now, leftAt: now, updatedAt: now,
         }).where(eq(visits.id, id)).returning();
         await tx.insert(visitEvents).values({ visitId: id, kind: 'departure', occurredAt: now, actorId });
         return row;

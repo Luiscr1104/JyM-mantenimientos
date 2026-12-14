@@ -119,10 +119,10 @@ export function normalizeName(value: string) {
         .toLocaleLowerCase('es').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-// El reconocimiento puede confundir una frase breve; un "sí" aislado nunca escribe datos.
+// Solo vale mientras hay una propuesta leída en voz alta; cualquier frase más larga se trata como otra petición.
 export function voiceConfirmation(value: string): 'confirm' | 'cancel' | 'unknown' {
     const phrase = normalizeName(value);
-    if (/^(si confirmo|si confirma|confirmo la visita|confirmar visita|confirmo visita)$/.test(phrase)) {
+    if (/^(si|si confirmo|si confirma|confirmo|confirmar|dale|si dale|listo|correcto|hagale|confirmo la visita|confirmar visita|confirmo visita)$/.test(phrase)) {
         return 'confirm';
     }
     if (/^(no|no confirmo|cancelar|cancela|cancelo|no crear visita)$/.test(phrase)) {

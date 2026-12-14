@@ -75,7 +75,7 @@ export default function RouteMap({ stops, base, polyline, estimated = false, hei
         <div className="relative isolate z-0 w-full min-w-0 overflow-hidden rounded-xl border border-slate-300">
             <MapContainer center={center} zoom={12} scrollWheelZoom style={{ height }}>
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Rutas: <a href="https://openrouteservice.org">openrouteservice</a> by HeiGIT'
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
                 {polyline.length > 1 && (

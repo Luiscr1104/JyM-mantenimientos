@@ -36,13 +36,17 @@ const planVisitIds = new Set((plan?.stops ?? []).map((stop) => stop.visitId));
 const remaining = pendingVisits.filter((row) => !planVisitIds.has(row.visit.id));
 const ordered = orderPendingVisits(pendingVisits, plan?.stops);
 const manuallyOrdered = plan?.source === 'manual';
-const routeIsCurrent = !manuallyOrdered && !!plan?.origin &&
+// Un orden manual también es vigente si Google pudo volver a trazarlo.
+const routeIsCurrent = (!manuallyOrdered || !!plan?.polyline) && !!plan?.origin &&
     plan.stops.every((stop) => byVisitId.has(stop.visitId)) &&
     remaining.every((row) =>
         row.property.lat == null || row.property.lng == null
             ? row.visit.createdAt <= plan.optimizedAt
             : false,
     );
+
+// Tiempo estimado desde la parada anterior (o desde el punto de partida).
+const legs = new Map(routeIsCurrent ? plan?.stops.map((stop) => [stop.visitId, stop]) : []);
 
 const mapStops = ordered
     .filter((row) => row.property.lat != null && row.property.lng != null)
@@ -163,7 +167,8 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                             )}
                             {routeIsCurrent && plan?.source === 'fallback' && (
                                 <p class="mt-1 text-xs font-semibold text-amber-700">
-                                    Orden y distancia estimados por cercanía. La línea del mapa no sigue carreteras.
+                                    Ruta estimada en línea recta (sin servicio de rutas): el orden y la
+                                    distancia son aproximados y la línea no sigue carreteras.
                                 </p>
                             )}
                             {routeIsCurrent && plan && pendingVisits.length > plan.stops.length && (
@@ -172,7 +177,7 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                                     en la distancia ni en la navegación completa.
                                 </p>
                             )}
-                            {manuallyOrdered && (
+                            {manuallyOrdered && !routeIsCurrent && (
                                 <p class="mt-1 text-xs font-semibold text-amber-700">
                                     El recorrido del mapa es aproximado. Recalcular la ruta volverá a ordenar las paradas por cercanía.
                                 </p>
@@ -258,7 +263,7 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                             stops={mapStops}
                             base={origin}
                             polyline={polyline}
-                            estimated={!routeIsCurrent || plan?.source === 'fallback'}
+                            estimated={!routeIsCurrent || !plan?.polyline}
                         />
                     </div>
                 </details>}
@@ -298,6 +303,13 @@ const mapsUrl = origin && (routeIsCurrent || manuallyOrdered)
                                         <p class="mt-1 text-xs font-semibold text-sky-800">
                                             {workTypesLabel(row.visit.workTypes)}
                                         </p>
+                                        {legs.get(row.visit.id)?.legSeconds != null && (
+                                            <p class="mt-1 text-xs font-semibold text-slate-600">
+                                                {formatDuration(legs.get(row.visit.id)!.legSeconds!)} ·{' '}
+                                                {formatDistance(legs.get(row.visit.id)!.legMeters!)} desde{' '}
+                                                {index === 0 ? (plan?.origin?.label ?? 'la base') : 'la parada anterior'}
+                                            </p>
+                                        )}
                                         {row.visit.startedAt && (
                                             <p class="mt-1 text-xs font-semibold text-slate-600">
                                                 Llegada {formatTime(row.visit.startedAt)}

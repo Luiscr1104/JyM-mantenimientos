@@ -47,6 +47,8 @@ export default defineConfig({
 
             // Fase 2 / 3 (opcionales por ahora)
             GOOGLE_MAPS_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
+            ORS_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
+            GOOGLE_ROUTES_ENABLED: envField.string({ context: 'server', access: 'secret', optional: true }),
             PUBLIC_VAPID_PUBLIC_KEY: envField.string({ context: 'client', access: 'public', optional: true }),
             VAPID_PRIVATE_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
             VAPID_SUBJECT: envField.string({ context: 'server', access: 'secret', optional: true }),

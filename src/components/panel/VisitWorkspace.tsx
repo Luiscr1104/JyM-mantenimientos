@@ -1,23 +1,24 @@
 import * as React from 'react';
 import VisitProducts, { type ProductEntry } from './VisitProducts';
 import WaterFillWidget, { type OpenWaterTask } from './WaterFillWidget';
+import CloseVisitSheet from './CloseVisitSheet';
+import { localTime, timeOnDate, visitTimesIssue } from '@/lib/visit-time';
 import { formatDateTime, formatVisitDuration, visitStatusLabel, visitStatusStyle } from '@/lib/format';
 import { addDays, formatLongDate, getToday } from '@/lib/dates';
 import { WORK_TYPES, type WorkType } from '@/lib/visit-types';
 import {
     EXIT_STEPS,
-    getCompletionIssue,
     normalizeChecklist,
     tasksForTypes,
     type VisitChecklistKey,
     type WorkChecklist,
 } from '@/lib/visit-work';
-import { deleteLocal, getLocal, putLocal, syncVisit, withVisitLock, type LocalVisit } from '@/lib/automatic-visits';
+import { deleteLocal, getLocal, listLocal, putLocal, syncVisit, withVisitLock, type LocalVisit } from '@/lib/automatic-visits';
 import type { ProductKey } from '@/lib/products';
 
 type Status = 'scheduled' | 'in_progress' | 'completed' | 'skipped';
 type SaveState = 'saved' | 'pending' | 'saving' | 'error';
-type EventKind = 'arrival' | 'departure' | 'reopen' | 'skip';
+type EventKind = 'arrival' | 'departure' | 'reopen' | 'skip' | 'time_correction';
 
 interface VisitEventInfo {
     kind: EventKind;
@@ -30,6 +31,7 @@ const eventLabels: Record<EventKind, string> = {
     departure: 'Salida',
     reopen: 'Visita reabierta',
     skip: 'Visita omitida / salida',
+    time_correction: 'Hora corregida',
 };
 
 interface Props {
@@ -103,6 +105,10 @@ export default function VisitWorkspace({
     const [error, setError] = React.useState('');
     const [local, setLocal] = React.useState<LocalVisit | null>(null);
     const [loaded, setLoaded] = React.useState(false);
+    const [closing, setClosing] = React.useState(false);
+    const [arrivalTime, setArrivalTime] = React.useState('');
+    const [stillOpen, setStillOpen] = React.useState<Array<{ id: string; name: string }>>([]);
+    const [correcting, setCorrecting] = React.useState(false);
     const localRef = React.useRef<LocalVisit | null>(null);
     const dirtyRef = React.useRef(false);
     const queue = React.useRef<Promise<void>>(Promise.resolve());
@@ -197,7 +203,6 @@ export default function VisitWorkspace({
     const running = Boolean(pumpStartedAt && !pumpStoppedAt);
     const selectedTasks = tasksForTypes(draft.workTypes);
     const completedTasks = selectedTasks.filter(({ key }) => draft.checklist[key]).length;
-    const issue = getCompletionIssue(draft.checklist, draft.pendingReason, running, draft.workTypes);
     const editable = status === 'in_progress' && loaded && !!local && !local.conflict;
 
     React.useEffect(() => {
@@ -271,7 +276,9 @@ export default function VisitWorkspace({
         setBusy(true);
         setError('');
         try {
-            const at = new Date().toISOString();
+            const at = arrivalTime ? timeOnDate(date, arrivalTime) : new Date().toISOString();
+            const problem = at ? visitTimesIssue(date, at, null) : 'Hora de llegada inválida.';
+            if (!at || (arrivalTime && problem)) throw new Error(problem ?? 'Hora de llegada inválida.');
             await changeLocal((current) => ({ ...current, startedAt: at, status: 'in_progress' }));
             setEvents((current) => [...current, { kind: 'arrival', occurredAt: at, actor: null }]);
         } catch (reason) {
@@ -281,39 +288,103 @@ export default function VisitWorkspace({
         }
     }
 
-    async function pump(action: 'start' | 'stop') {
+    async function pump(action: 'start' | 'stop', at = new Date().toISOString()) {
         setBusy(true);
         setError('');
         try {
-            const at = new Date().toISOString();
             await changeLocal((current) => action === 'start'
                 ? { ...current, pumpStartedAt: at, pumpStoppedAt: null }
                 : { ...current, pumpStoppedAt: at });
             setNow(Date.now());
+            return true;
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'No se pudo actualizar la bomba.');
+            return false;
         } finally {
             setBusy(false);
         }
     }
 
-    async function complete() {
-        setBusy(true);
+    async function complete(leftTime: string) {
         setError('');
-        if (!(await saveNow())) {
+        const at = leftTime ? timeOnDate(date, leftTime) : new Date().toISOString();
+        const problem = !at ? 'Hora de salida inválida.' : leftTime ? visitTimesIssue(date, startedAt, at) : null;
+        if (!at || problem) {
+            setError(problem ?? 'Hora de salida inválida.');
+            return;
+        }
+        if (pumpStartedAt && at < pumpStartedAt) {
+            setError('La salida no puede ser antes de encender la bomba.');
+            return;
+        }
+        if (pumpStoppedAt && at < pumpStoppedAt) {
+            setError('La salida no puede ser antes de apagar la bomba.');
+            return;
+        }
+        setBusy(true);
+        if (!(await saveNow()) || (running && !(await pump('stop', at)))) {
             setBusy(false);
             return;
         }
+        setBusy(true);
         try {
-            const at = new Date().toISOString();
             await changeLocal((current) => ({ ...current, completedAt: at }));
             setEvents((current) => [...current, { kind: 'departure', occurredAt: at, actor: null }]);
+            setClosing(false);
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'No se pudo completar la visita.');
         } finally {
             setBusy(false);
         }
     }
+
+    async function correctTimes(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setError('');
+        const form = new FormData(event.currentTarget);
+        const arrival = String(form.get('arrival') ?? '');
+        const departure = String(form.get('departure') ?? '');
+        if (!navigator.onLine || localRef.current?.pending) {
+            setError('Para corregir horas necesitas conexión y no tener cambios pendientes de sincronizar.');
+            return;
+        }
+        setBusy(true);
+        try {
+            await request(`/api/panel/visits/${id}/times`, 'PUT', {
+                ...(arrival && { startedAt: timeOnDate(date, arrival) }),
+                ...(departure && { leftAt: timeOnDate(date, departure) }),
+            });
+            // La copia local quedó desactualizada; se vuelve a preparar desde el servidor.
+            await deleteLocal(userId, id);
+            window.location.replace(`/panel/visitas/${id}`);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'No se pudo corregir la hora.');
+            setBusy(false);
+        }
+    }
+
+    // Otra visita abierta suele significar que se olvidó marcar su salida.
+    React.useEffect(() => {
+        if (status !== 'in_progress') return;
+        void listLocal(userId).then((visits) => setStillOpen(visits
+            .filter((visit) => visit.id !== id && visit.date === date &&
+                visit.status === 'in_progress' && !visit.completedAt)
+            .map((visit) => ({ id: visit.id, name: visit.propertyName })))).catch(() => {});
+    }, [userId, id, date, status]);
+
+    // Acciones que llegan desde el aviso de GPS o una notificación.
+    const action = React.useRef<string | null>(null);
+    React.useEffect(() => {
+        const url = new URL(window.location.href);
+        if (!action.current) action.current = url.searchParams.get('accion');
+        if (!action.current || !loaded || !local || local.conflict) return;
+        const requested = action.current;
+        action.current = null;
+        url.searchParams.delete('accion');
+        window.history.replaceState(null, '', url);
+        if (requested === 'llegada' && status === 'scheduled') void start();
+        if (requested === 'cerrar' && status === 'in_progress') setClosing(true);
+    }, [loaded, local, status]);
 
     async function scheduleFollowUp(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -374,6 +445,25 @@ export default function VisitWorkspace({
                         )}
                     </div>
                     <p className="mt-1 text-xs text-slate-500">Horas reales registradas en Costa Rica.</p>
+                    {startedAt && (status === 'in_progress' || status === 'completed') && !correcting && (
+                        <button type="button" onClick={() => setCorrecting(true)}
+                            className="mt-1 min-h-11 text-sm font-bold text-sky-800 underline">Corregir hora</button>
+                    )}
+                    {startedAt && correcting && (
+                        <form onSubmit={correctTimes} className="mt-3 flex flex-wrap items-end gap-3">
+                            <label className="text-xs font-bold text-slate-700">Llegada
+                                <input type="time" name="arrival" required defaultValue={localTime(startedAt)}
+                                    className="mt-1 block h-11 rounded-xl border border-slate-300 px-3 text-sm" />
+                            </label>
+                            {leftAt && <label className="text-xs font-bold text-slate-700">Salida
+                                <input type="time" name="departure" required defaultValue={localTime(leftAt)}
+                                    className="mt-1 block h-11 rounded-xl border border-slate-300 px-3 text-sm" />
+                            </label>}
+                            <button type="submit" disabled={busy} className="panel-btn panel-btn-primary">Guardar hora</button>
+                            <button type="button" onClick={() => setCorrecting(false)}
+                                className="panel-btn panel-btn-secondary">Cancelar</button>
+                        </form>
+                    )}
                     {events.length > 0 && (
                         <details className="mt-2 text-xs text-slate-600">
                             <summary className="cursor-pointer font-semibold text-sky-700">Ver historial</summary>
@@ -397,6 +487,11 @@ export default function VisitWorkspace({
             {status === 'scheduled' && loaded && local && (
                 <section className="rounded-2xl border border-sky-200 bg-sky-50 p-5">
                     <p className="mb-4 text-sm text-sky-900">Al llegar a la propiedad, registra la hora para iniciar la parada.</p>
+                    <label className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold text-sky-900">
+                        ¿Llegaste antes? Hora (vacío = ahora)
+                        <input type="time" value={arrivalTime} onChange={(event) => setArrivalTime(event.target.value)}
+                            className="h-11 rounded-xl border border-sky-300 bg-white px-3" />
+                    </label>
                     <button type="button" onClick={start} disabled={busy}
                         className="panel-btn panel-btn-primary panel-btn-main w-full sm:w-auto">
                         {busy ? 'Registrando…' : 'Marcar llegada'}
@@ -415,15 +510,14 @@ export default function VisitWorkspace({
                     Visita omitida. Reábrela desde la agenda si necesitas trabajar en ella.
                 </div>
             )}
-            {editable && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-slate-700">Trabajo: {completedTasks}/{selectedTasks.length} pasos</span>
-                    <a href="#antes-de-salir" className="inline-flex min-h-12 items-center font-bold text-sky-800 underline">
-                        Ir a «Antes de salir» ↓
+            {status === 'in_progress' && stillOpen.map((visit) => (
+                <div key={visit.id} role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+                    {visit.name} sigue abierta. ¿Olvidaste marcar la salida?
+                    <a href={`/panel/visitas/${visit.id}?accion=cerrar`} className="mt-2 block font-bold underline">
+                        Cerrarla ahora
                     </a>
                 </div>
-            )}
-
+            ))}
             {(editable || status === 'completed') && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                     <h2 className="text-lg font-extrabold text-slate-900">Tipos de mantenimiento</h2>
@@ -582,35 +676,32 @@ export default function VisitWorkspace({
                 )}
             </section>}
 
-            {(editable || status === 'completed') && <section id="antes-de-salir" className="scroll-mt-20 rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm sm:p-5">
+            {status === 'completed' && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                 <h2 className="text-lg font-extrabold text-slate-900">Antes de salir</h2>
-                <p className="mt-1 text-sm text-amber-900">Confirma el estado real; no asumas que los equipos deben quedar apagados.</p>
-                <div className="mt-4 space-y-2">
-                    {EXIT_STEPS.map(({ key, label }) => (
-                        <label key={key} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800">
-                            <input type="checkbox" disabled={!editable} checked={draft.checklist[key]}
-                                onChange={() => toggle(key)} className="h-6 w-6 shrink-0 accent-sky-700" />
-                            {label}
-                        </label>
-                    ))}
-                </div>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                    {EXIT_STEPS.map(({ key, label }) => <li key={key}>{draft.checklist[key] ? '✓' : '—'} {label}</li>)}
+                </ul>
             </section>}
 
             {editable && loaded && local && (
-                <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <p aria-live="polite" className="text-sm font-semibold text-slate-600">
-                        {dirty ? saveLabels[saveState] : local.pending ? 'Guardado localmente · pendiente de sincronizar' : 'Confirmado en el servidor'}
+                <div className="sticky bottom-20 z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4">
+                    <p aria-live="polite" className="mb-2 text-center text-xs font-semibold text-slate-600">
+                        Trabajo: {completedTasks}/{selectedTasks.length} ·{' '}
+                        {dirty || saveState === 'error' ? saveLabels[saveState] : local.pending ? 'Guardado · pendiente de sincronizar' : 'Confirmado en el servidor'}
                     </p>
-                    <button type="button" disabled={busy} onClick={() => void saveNow()}
-                        className="panel-btn w-full border border-sky-300 bg-sky-50 text-sky-800 sm:w-auto">
-                        Guardar ahora
+                    {saveState === 'error' && <button type="button" onClick={() => void saveNow()}
+                        className="panel-btn mb-2 w-full border border-red-300 text-red-800">Reintentar guardado</button>}
+                    <button type="button" disabled={busy} onClick={() => { setError(''); setClosing(true); }}
+                        className="panel-btn panel-btn-main w-full bg-emerald-700 text-white hover:bg-emerald-800">
+                        Cerrar visita
                     </button>
-                    {issue && <p className="text-sm font-semibold text-amber-800">{issue}</p>}
-                    <button type="button" disabled={busy || Boolean(issue)} onClick={complete}
-                        className="panel-btn panel-btn-main w-full bg-emerald-700 text-white hover:bg-emerald-800 sm:w-auto">
-                        {busy ? 'Registrando…' : 'Confirmar salida'}
-                    </button>
-                </section>
+                </div>
+            )}
+            {editable && closing && (
+                <CloseVisitSheet propertyName={propertyName} workTypes={draft.workTypes} checklist={draft.checklist}
+                    pendingReason={draft.pendingReason} pumpRunning={running} busy={busy} error={error}
+                    onChange={(checklist, pendingReason) => edit({ ...draft, checklist, pendingReason })}
+                    onConfirm={(leftTime) => void complete(leftTime)} onClose={() => setClosing(false)} />
             )}
         </div>
     );

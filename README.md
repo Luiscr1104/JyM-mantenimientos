@@ -48,7 +48,9 @@ El panel queda en <http://localhost:4321/panel>.
 | `APP_TIMEZONE` | Fechas | `America/Costa_Rica` |
 | `OWNER_EMAIL` / `OWNER_PASSWORD` | Seed | Temporal; borrar después de crear el dueño |
 | `OWNER_NAME` | Seed | Nombre mostrado del dueño |
-| `GOOGLE_MAPS_API_KEY` | Fase 2 | Rutas optimizadas |
+| `ORS_API_KEY` | Rutas | Clave gratuita de openrouteservice; traza por carretera |
+| `GOOGLE_MAPS_API_KEY` | Rutas | API key restringida a Routes API |
+| `GOOGLE_ROUTES_ENABLED` | Rutas | `true` para trazar por carretera; si no, línea recta estimada |
 | `PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Fase 3 | Notificaciones push |
 | `VAPID_SUBJECT` / `CRON_SECRET` | Fase 3 | Contacto VAPID y autorización del programador |
 | `EWELINK_APP_ID` / `EWELINK_APP_SECRET` | Diagnóstico eWeLink | Solo servidor; configurar también en Vercel Production |
@@ -227,6 +229,16 @@ scripts/                 seeds de dueño y datos demo
      sin quedar esperando la red indefinidamente. Google Maps, seguimientos y tareas
      de llaves de llenado requieren conexión; utilizar una alarma independiente.
 
+## Llegada y salida
+
+- **Cerrar visita** abre una sola hoja: «Todo hecho», desmarcar excepciones (piden
+  motivo) y confirmar. Permite indicar la hora real de llegada o salida.
+- **Corregir hora** (en la visita) guarda quién lo hizo y los valores anteriores.
+  Requiere la migración `0014`, que se aplica **antes** del despliegue.
+- **GPS** (Ajustes, por teléfono): propone llegada a menos de 120 m y salida a más
+  de 250 m. Solo con la app abierta.
+- **Avisos del cron:** visita abierta más de 2 h, parada saltada y resumen a las 5 p. m.
+
 ## Asistente de voz del panel
 
 - Configurar `GROQ_API_KEY` en `.env.local` para desarrollo y en las variables de
@@ -244,77 +256,25 @@ scripts/                 seeds de dueño y datos demo
   una frase de hasta 20 segundos. El teléfono necesita HTTPS e internet. La
   PWA graba en el formato disponible (MP4 en iPhone o WebM en otros navegadores)
   y envía el audio a Groq Whisper; no se guarda el audio en el panel.
-- Luis (foto `/agent.png`) entiende «Crear una visita para hoy en la casa de Bill»,
-  «mañana», «pasado mañana», «el viernes» o «el 3 de diciembre». Calcula
-  la fecha en Costa Rica, no crea visitas pasadas y dice el día concreto antes
-  de exigir «sí, confirmo». Una fecha pasada sin año o ambigua requiere
-  repetir la petición con una fecha clara. También responde consultas como
-  «¿Se le puso cloro a Olga esta semana?», «la semana pasada», «hace tres semanas»
-  o «la semana del 12 de octubre del 2025». Las semanas van de lunes a domingo.
-  Si hay varios clientes con el mismo nombre, conserva la pregunta, la fecha
-  y las propiedades candidatas mientras se aclara cuál de ellas es: se puede
-  responder con el alias o «opción uno», «opción dos», etc.
-  No muestra la transcripción salvo que se active el diagnóstico en
-  **Ajustes → Voz de Luis**: genera la respuesta en el teléfono con Piper y
-  después intenta abrir el micrófono para la siguiente respuesta. La voz se
-  configura en **Ajustes → Voz de Luis**, por teléfono: Davefx (es_ES,
-  masculina, recomendada), Carlfm (más ligera) o una voz instalada en el
-  teléfono. La misma voz Piper se usa en iPhone y Android. La primera vez
-  descarga el modelo ONNX y los recursos WebAssembly (≈93 MB Davefx, ≈58 MB
-  Carlfm) con progreso visible; queda guardada en el teléfono y «Borrar
-  descarga» libera ese espacio. No emplea una API de voz de pago. En el
-  asistente, la primera apertura pide descargar la voz, con la opción de usar
-  la del teléfono, para no iniciar una descarga grande sin avisar.
-  Los binarios de Piper se copian a `public/piper/` al ejecutar `pnpm dev` o
-  `pnpm build`; no se versionan en el repositorio.
-  Apple no permite usar las voces de Siri en aplicaciones web: si se instala
-  una, el sistema ofrecerá otra (por ejemplo Mónica). Para usar una voz del
-  teléfono hay que descargarla en Ajustes → Accesibilidad → Contenido leído →
-  Voces → Español y luego tocar «Actualizar lista»; puede hacer falta cerrar
-  y abrir la app. Si iOS bloquea el audio o el micrófono, tocar el altavoz o
-  micrófono como respaldo. La prueba real de rendimiento y reproducción en
-  ambos teléfonos está pendiente.
-  Davefx usa la revisión `5ec43b186ef915a195d3ddbcfd9916e76c503c3f`
-  de [Piper Voices](https://huggingface.co/rhasspy/piper-voices); no sustituir
-  por pesos anteriores del mismo nombre: su cadena de entrenamiento no tenía
-  los mismos permisos. Conservar su `MODEL_CARD` y comprobar
+- Luis (foto `/agent.png`) conversa con voseo y usa herramientas (`openai/gpt-oss-120b`
+  en Groq, `src/server/voice-agent.ts`). Puede resumir y comparar visitas, decir qué
+  falta, consultar cloro y tiempo trabajado, y proponer: agendar, marcar llegada,
+  cerrar una visita, crear recordatorios y corregir horas de hoy.
+- Ningún cambio se guarda sin confirmar: «sí», «dale», «listo», «correcto»,
+  «hágale» o el botón **Confirmar**. «No» o «cancelar» la descartan; cualquier otra
+  frase reemplaza la propuesta. Las fechas salen de lo dicho, nunca del modelo.
+- «Cerrá lo de Olga, todo listo» o «todo menos el filtro porque…» se resuelve en
+  un turno. Con la bomba en marcha no cierra.
+- Para no enciclarse: máximo dos preguntas seguidas y ninguna repetida; tras dos
+  fallos deja de escuchar y permite escribir.
+- La voz se configura en **Ajustes → Voz de Luis**, por teléfono (Piper o la del
+  teléfono). La escucha se detiene tras silencio o al cerrar; no hay escucha permanente.
+  Los binarios de Piper se copian a `public/piper/` al ejecutar `pnpm dev` o `pnpm build`.
+  Davefx usa la revisión `5ec43b186ef915a195d3ddbcfd9916e76c503c3f` de
+  [Piper Voices](https://huggingface.co/rhasspy/piper-voices); no sustituir por pesos
+  anteriores del mismo nombre y comprobar
   [las condiciones de los modelos](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md)
-  antes de actualizar la revisión.
-  La escucha se detiene tras silencio, al cerrar la ventana o al pasar la
-  aplicación a segundo plano; no hay escucha permanente. La primera escucha de
-  cada sesión también es automática: tras ~1,3 s sin hablar se envía la frase,
-  y si el teléfono no entrega muestras de audio al analizador se envía igual al
-  llegar al tope de 12 s para no perder la primera petición.
-  La visita **no se crea** hasta escuchar la propuesta y decir claramente
-  «sí, confirmo»; «cancelar» descarta la propuesta.
-  Un «sí» aislado no confirma nada. Si hay varios inmuebles para el nombre
-  indicado, pide especificar el alias o el número de opción.
-- «Inicia la visita de Olga» solo propone una visita programada hoy y registra
-  la llegada después de «sí, confirmo». «Cierra la visita» revisa cada tarea y
-  los tres pasos de salida pendientes: solo «hecho» acredita cada paso; si
-  alguno está pendiente, no cierra. Al final vuelve a pedir confirmación; una
-  bomba registrada en marcha bloquea el cierre. Requiere conexión.
-- «Recuérdame comprar concentrado para Negro» propone un recordatorio personal
-  para hoy, sin alarma si no se indicó hora. «Recuérdame ... mañana a las 4 de
-  la tarde» lo programa con hora de Costa Rica; tras «sí, confirmo» aparece
-  solo en el «Hoy» de quien lo creó y puede marcarse como hecho. Con los avisos
-  activados, el cron intentará enviar una notificación solo a los dispositivos
-  de esa cuenta; no sustituye una alarma del teléfono.
-- «Semana pasada» significa lunes a domingo previos en horario de Costa Rica;
-  se consulta el registro de productos asociado a las visitas programadas de
-  esas fechas. La ausencia de registro no demuestra que no se aplicó producto:
-  un dispositivo podría tener trabajo sin sincronizar.
-- Consultas habladas de solo lectura: «Resume la visita de Olga de hoy»,
-  «¿Qué pasó en la visita anterior de Olga?» o «la del 20 de noviembre»;
-  «¿Qué me falta hoy?» (visitas, pasos de salida, recordatorios propios y llaves
-  abiertas); «¿Qué quedó pendiente en Olga?»; «Compara las últimas dos visitas
-  de Olga»; «¿Cuánto cloro se registró este mes para Olga?» (pastillas y gramos
-  por separado); «¿Cuánto tiempo estuvimos en Bill esta semana?».
-  Ante propiedades ambiguas ofrece opciones numeradas y conserva la pregunta.
-  Tras un resumen admite «¿y en la anterior?» o «¿y qué quedó pendiente?» sin
-  repetir el nombre; el contexto caduca tras cinco minutos o al cerrar.
-  Solo informa de datos guardados: la ausencia de registro o de horas no prueba
-  que el trabajo no se haya hecho, y no incluye cambios aún sin sincronizar.
+  antes de actualizar.
 - En el iPhone de Luis: abrir la PWA instalada, probar la captura, respuesta
   hablada y reapertura automática del micrófono; después confirmar una visita
   de prueba diciendo «sí, confirmo» y comprobar la agenda. Probar también

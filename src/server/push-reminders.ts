@@ -2,13 +2,14 @@ import { and, asc, eq, exists, inArray, isNull, lt, lte, notExists, or, sql, typ
 import * as webpush from 'web-push';
 import { VAPID_PRIVATE_KEY, VAPID_SUBJECT } from 'astro:env/server';
 import { PUBLIC_VAPID_PUBLIC_KEY } from 'astro:env/client';
-import { mayReceiveNotifications } from '@/lib/notification-policy';
+import { forgottenVisitAlerts, mayReceiveNotifications } from '@/lib/notification-policy';
+import { getToday } from '@/lib/dates';
 import {
     canRetryReminder, MAX_REMINDER_ATTEMPTS, REMINDER_RETRY_AFTER_MS, REMINDER_STALE_CLAIM_MS,
 } from '@/lib/reminder-retry';
 import {
     db, personalReminders, profiles, properties, pushSubscriptions, reminderDeliveries, reminderDeviceDeliveries,
-    settings, visits, waterFillTasks,
+    settings, visits, waterFillTasks, type ReminderKind,
 } from '@/db';
 
 const JOSE_SETTING = 'jose_notification_user_id';
@@ -98,7 +99,7 @@ export async function sendTestNotification(userId: string, endpoint: string): Pr
 }
 
 type Device = typeof pushSubscriptions.$inferSelect;
-type Kind = 'water' | 'pump' | 'personal';
+type Kind = ReminderKind;
 
 // La combinación evento/dispositivo es única. Otro cron puede reclamar un
 // intento fallido o atascado, pero jamás uno ya aceptado por el servicio push.
@@ -223,8 +224,16 @@ export async function deliverDueReminders() {
             pendingEvent('personal', personalReminders.id, personalReminders.dueAt,
                 eq(pushSubscriptions.userId, personalReminders.userId), now)))
         .orderBy(asc(personalReminders.dueAt)).limit(MAX_EVENTS_PER_KIND);
+    const today = getToday();
+    const fieldVisits = await db.select({ visit: visits, alias: properties.alias })
+        .from(visits).innerJoin(properties, eq(visits.propertyId, properties.id))
+        .where(or(eq(visits.scheduledFor, today), eq(visits.status, 'in_progress')));
+    const alerts = forgottenVisitAlerts(fieldVisits.map(({ visit, alias }) => ({
+        id: visit.id, name: alias, date: visit.scheduledFor, status: visit.status,
+        orderIndex: visit.orderIndex, startedAt: visit.startedAt,
+    })), today, now);
     const dueIds = [...water.map(({ task }) => task.id), ...pumps.map(({ visit }) => visit.id),
-        ...personal.map((reminder) => reminder.id)];
+        ...personal.map((reminder) => reminder.id), ...alerts.map((alert) => alert.targetId)];
     const attempts = dueIds.length
         ? await db.select().from(reminderDeviceDeliveries)
             .where(and(inArray(reminderDeviceDeliveries.targetId, dueIds),
@@ -253,6 +262,13 @@ export async function deliverDueReminders() {
             send: () => sendToDevice('pump', visit.id, dueAt, 'Revisar temporizador de bomba',
                 `${alias}: verifica físicamente el estado de la bomba.`,
                 `/panel/visitas/${visit.id}`, device),
+        });
+    }
+    for (const alert of alerts) {
+        for (const device of eligibleDevices(alert.kind, alert.targetId, alert.dueAt, sharedDevices)) jobs.push({
+            dueAt: alert.dueAt,
+            send: () => sendToDevice(alert.kind, alert.targetId, alert.dueAt, alert.title, alert.body,
+                alert.path, device),
         });
     }
     for (const reminder of personal) {

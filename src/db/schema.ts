@@ -187,7 +187,12 @@ export const visitEvents = pgTable(
     {
         id: uuid('id').primaryKey().defaultRandom(),
         visitId: uuid('visit_id').notNull().references(() => visits.id, { onDelete: 'cascade' }),
-        kind: text('kind').$type<'arrival' | 'departure' | 'reopen' | 'skip'>().notNull(),
+        kind: text('kind').$type<'arrival' | 'departure' | 'reopen' | 'skip' | 'time_correction'>().notNull(),
+        /** Valores anteriores y nuevos de una corrección de horas. */
+        detail: jsonb('detail').$type<{
+            before: { startedAt: string | null; leftAt: string | null };
+            after: { startedAt: string | null; leftAt: string | null };
+        }>(),
         occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
         actorId: uuid('actor_id').references(() => profiles.id, { onDelete: 'set null' }),
     },
@@ -249,9 +254,11 @@ export const personalReminders = pgTable('personal_reminders', {
     index('personal_reminders_push_due_idx').on(table.dueAt).where(sql`completed_at IS NULL`),
 ]);
 
+export type ReminderKind = 'water' | 'pump' | 'personal' | 'open_visit' | 'skipped_stop' | 'day_summary';
+
 export const reminderDeliveries = pgTable('reminder_deliveries', {
     id: uuid('id').primaryKey().defaultRandom(),
-    kind: text('kind').$type<'water' | 'pump' | 'personal'>().notNull(),
+    kind: text('kind').$type<ReminderKind>().notNull(),
     targetId: uuid('target_id').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -261,7 +268,7 @@ export const reminderDeliveries = pgTable('reminder_deliveries', {
 // no vuelve a enviar el mismo recordatorio a quien ya lo recibió.
 export const reminderDeviceDeliveries = pgTable('reminder_device_deliveries', {
     id: uuid('id').primaryKey().defaultRandom(),
-    kind: text('kind').$type<'water' | 'pump' | 'personal'>().notNull(),
+    kind: text('kind').$type<ReminderKind>().notNull(),
     targetId: uuid('target_id').notNull(),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     subscriptionId: uuid('subscription_id').notNull(),
@@ -287,6 +294,9 @@ export interface RouteStop {
     order: number;
     lat: number;
     lng: number;
+    /** Tramo desde la parada anterior; solo con rutas de Google. */
+    legMeters?: number;
+    legSeconds?: number;
 }
 
 export interface RouteOrigin {

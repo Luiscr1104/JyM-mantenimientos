@@ -12,7 +12,8 @@ export async function hasOfflinePage(
 ) {
     if (!isOfflinePage(pathname)) return false;
     if (pathname.startsWith('/panel/visitas/')) {
-        return !search && Boolean(await read(pathname));
+        // `accion` solo la interpreta la pantalla; la copia guardada sirve igual.
+        return (!search || /^\?accion=(llegada|cerrar)$/.test(search)) && Boolean(await read(pathname));
     }
     if (pathname === '/panel' && search) return false;
     const requestedDate = pathname === '/panel/ruta'

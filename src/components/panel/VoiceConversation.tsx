@@ -11,10 +11,11 @@ import {
 } from '@/lib/voice-settings';
 
 type Answer = {
-    kind: 'message' | 'preview' | 'clarification';
+    kind: 'message' | 'preview';
     message: string;
     token?: string;
-    contextToken?: string;
+    expectsReply?: boolean;
+    stuck?: boolean;
 };
 type Phase = 'idle' | 'starting' | 'recording' | 'processing' | 'speaking';
 
@@ -29,6 +30,8 @@ const audioTypes = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/
 const MAX_LISTEN_MS = 12_000;
 const MAX_RECORDING_MS = 20_000;
 const MIN_RECORDING_MS = 400;
+const MAX_FAILURES = 2;
+const HISTORY_MS = 5 * 60_000;
 
 async function postJson(url: string, body: unknown): Promise<Answer> {
     const response = await fetch(url, {
@@ -66,7 +69,12 @@ export default function VoiceConversation() {
     const speechRef = React.useRef(0);
     const activeRef = React.useRef(false);
     const pendingRef = React.useRef<string | null>(null);
-    const contextRef = React.useRef<string | null>(null);
+    const historyRef = React.useRef<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+    const historyAtRef = React.useRef(0);
+    const failuresRef = React.useRef(0);
+    const [proposal, setProposal] = React.useState('');
+    const [typing, setTyping] = React.useState(false);
+    const [typed, setTyped] = React.useState('');
     const previewHeardRef = React.useRef(false);
     const lastSpokenRef = React.useRef<{ message: string; previewToken?: string; reListen: boolean } | null>(null);
     const previewSpeechRef = React.useRef<{ message: string; token: string } | null>(null);
@@ -118,13 +126,38 @@ export default function VoiceConversation() {
         window.speechSynthesis?.cancel();
     }
 
+    function dropProposal() {
+        pendingRef.current = null;
+        previewHeardRef.current = false;
+        previewSpeechRef.current = null;
+        setProposal('');
+    }
+
+    function resetConversation() {
+        dropProposal();
+        historyRef.current = [];
+        failuresRef.current = 0;
+        setTyping(false);
+        setTyped('');
+    }
+
+    function remember(role: 'user' | 'assistant', content: string) {
+        historyRef.current = [...historyRef.current, { role, content: content.slice(0, 1_500) }].slice(-10);
+        historyAtRef.current = Date.now();
+    }
+
+    /** Ante el primer fallo vuelve a escuchar; al segundo para y ofrece escribir. */
+    function fail(message: string) {
+        failuresRef.current += 1;
+        const giveUp = failuresRef.current >= MAX_FAILURES;
+        if (giveUp) setTyping(true);
+        speak(giveUp ? `${message} Si querés, escribilo.` : message, undefined, !giveUp, true);
+    }
+
     function close() {
         activeRef.current = false;
         sessionRef.current++;
-        pendingRef.current = null;
-        contextRef.current = null;
-        previewHeardRef.current = false;
-        previewSpeechRef.current = null;
+        resetConversation();
         stopRecording();
         stopSpeech();
         closeDetector();
@@ -237,40 +270,44 @@ export default function VoiceConversation() {
     }
 
     function deliver(answer: Answer) {
+        failuresRef.current = 0;
+        remember('assistant', answer.message);
         if (answer.kind === 'preview' && answer.token) {
             pendingRef.current = answer.token;
-            contextRef.current = null;
             previewHeardRef.current = false;
-            const message = `${answer.message} Si estás de acuerdo, di: sí confirmo. Para cancelar, di: cancelar.`;
+            setProposal(answer.message);
+            const message = `${answer.message} ¿Le damos?`;
             previewSpeechRef.current = { message, token: answer.token };
             speak(message, answer.token);
-        } else if (answer.kind === 'clarification' && answer.contextToken) {
-            pendingRef.current = null;
-            contextRef.current = answer.contextToken;
-            previewSpeechRef.current = null;
-            speak(answer.message);
         } else {
-            pendingRef.current = null;
-            contextRef.current = answer.contextToken ?? null;
-            previewHeardRef.current = false;
-            previewSpeechRef.current = null;
-            speak(answer.message);
+            dropProposal();
+            if (answer.stuck) setTyping(true);
+            speak(answer.message, undefined, !answer.stuck, answer.stuck);
         }
     }
 
     async function confirm(token: string, confirmation: string, session: number) {
-        pendingRef.current = null; // Evita enviar una segunda confirmación del mismo turno.
-        previewSpeechRef.current = null;
+        dropProposal(); // Evita enviar una segunda confirmación del mismo turno.
         setPhase('processing');
-        setStatus('Creando visita');
+        setStatus('Guardando');
         try {
             const result = await postJson('/api/panel/assistant/confirm', { token, confirmation });
-            if (activeRef.current && sessionRef.current === session) deliver(result);
+            if (activeRef.current && sessionRef.current === session) {
+                // Lo ya guardado no debe aportar fechas ni nombres a la siguiente petición.
+                historyRef.current = [];
+                speak(result.message, undefined, true);
+            }
         } catch (reason) {
             if (activeRef.current && sessionRef.current === session) {
-                speak(reason instanceof Error ? reason.message : 'No se pudo crear la visita. Vuelve a pedirla.', undefined, false, true);
+                speak(reason instanceof Error ? reason.message : 'No se pudo guardar. Volvé a pedirlo.', undefined, false, true);
             }
         }
+    }
+
+    function cancelProposal() {
+        dropProposal();
+        historyRef.current = [];
+        speak('Va, no hago nada.', undefined, false, true);
     }
 
     async function handleSpeech(text: string, session: number) {
@@ -278,38 +315,28 @@ export default function VoiceConversation() {
         const token = pendingRef.current;
         if (token) {
             const decision = voiceConfirmation(text);
-            if (decision === 'cancel') {
-                pendingRef.current = null;
-                contextRef.current = null;
-                previewHeardRef.current = false;
-                previewSpeechRef.current = null;
-                speak('Cancelado. No se creó ninguna visita.');
-            } else if (decision === 'confirm') {
+            if (decision === 'cancel') return cancelProposal();
+            if (decision === 'confirm') {
                 if (!previewHeardRef.current) {
-                    speak('Antes de confirmar, toca el altavoz para escuchar la visita propuesta.', undefined, false, true);
+                    speak('Antes de confirmar, tocá el altavoz para escuchar la propuesta.', undefined, false, true);
                 } else {
                     await confirm(token, text, session);
                 }
-            } else {
-                speak('Para esta visita, di: sí confirmo, o: cancelar. Si deseas otra petición, cancela primero.', undefined, true, true);
+                return;
             }
-            return;
+            dropProposal(); // Otra frase corrige o reemplaza la propuesta.
         }
-        const contextToken = contextRef.current;
-        if (contextToken && voiceConfirmation(text) === 'cancel') {
-            contextRef.current = null;
-            speak('De acuerdo, cancelado. Puedes hacer otra pregunta.');
-            return;
-        }
+        if (Date.now() - historyAtRef.current > HISTORY_MS) historyRef.current = [];
         setPhase('processing');
-        setStatus('Consultando');
+        setStatus('Pensando');
         try {
-            const answer = await postJson('/api/panel/assistant/interpret', { text, ...(contextToken ? { contextToken } : {}) });
+            const history = historyRef.current;
+            remember('user', text);
+            const answer = await postJson('/api/panel/assistant/interpret', { text, history });
             if (activeRef.current && sessionRef.current === session) deliver(answer);
         } catch (reason) {
             if (activeRef.current && sessionRef.current === session) {
-                contextRef.current = null;
-                speak(reason instanceof Error ? reason.message : 'No pude entenderte. Inténtalo de nuevo.', undefined, false, true);
+                fail(reason instanceof Error ? reason.message : 'No pude entenderte.');
             }
         }
     }
@@ -318,7 +345,7 @@ export default function VoiceConversation() {
         if (!activeRef.current || sessionRef.current !== session) return;
         if (elapsed < MIN_RECORDING_MS || blob.size < 100) {
             // Los audios muy cortos suelen producir frases inventadas.
-            speak('No te escuché. Toca el micrófono y habla un poco más cerca.', undefined, false, true);
+            fail('No te escuché.');
             return;
         }
         if (blob.size > 2_000_000) {
@@ -343,7 +370,7 @@ export default function VoiceConversation() {
             await handleSpeech(text, session);
         } catch (reason) {
             if (activeRef.current && sessionRef.current === session) {
-                speak(reason instanceof Error ? reason.message : 'No pude escuchar tu frase. Inténtalo de nuevo.', undefined, false, true);
+                fail(reason instanceof Error ? reason.message : 'No pude escuchar tu frase.');
             }
         }
     }
@@ -534,10 +561,7 @@ export default function VoiceConversation() {
         setDeviceLabel(resolveVoice(listSpanishVoices(), initial)?.name ?? '');
         activeRef.current = true;
         sessionRef.current++;
-        pendingRef.current = null;
-        contextRef.current = null;
-        previewHeardRef.current = false;
-        previewSpeechRef.current = null;
+        resetConversation();
         lastSpokenRef.current = null;
         setHasAnswer(false);
         setTranscript('');
@@ -604,6 +628,39 @@ export default function VoiceConversation() {
                             <span className="font-semibold text-slate-700">Escuché:</span> «{transcript}»
                         </p>
                     )}
+
+                    {proposal && <div className="mx-auto mb-3 max-w-xs rounded-xl border border-sky-200 bg-sky-50 p-3 text-left">
+                        <p className="text-sm font-semibold text-slate-800">{proposal}</p>
+                        <div className="mt-2 flex gap-2">
+                            <button type="button" disabled={phase === 'processing'}
+                                onClick={() => {
+                                    const token = pendingRef.current;
+                                    if (!token) return;
+                                    stopRecording();
+                                    stopSpeech();
+                                    void confirm(token, 'confirmo', sessionRef.current);
+                                }}
+                                className="panel-btn panel-btn-primary flex-1">Confirmar</button>
+                            <button type="button" disabled={phase === 'processing'}
+                                onClick={() => { stopRecording(); cancelProposal(); }}
+                                className="panel-btn panel-btn-secondary flex-1">Cancelar</button>
+                        </div>
+                    </div>}
+
+                    {typing && <form className="mx-auto mb-3 flex max-w-xs gap-2" onSubmit={(event) => {
+                        event.preventDefault();
+                        const text = typed.trim();
+                        if (text.length < 2 || phase === 'processing') return;
+                        setTyped('');
+                        stopRecording();
+                        stopSpeech();
+                        void handleSpeech(text, sessionRef.current);
+                    }}>
+                        <input type="text" value={typed} maxLength={400} aria-label="Escribir al asistente"
+                            placeholder="Escribí aquí" onChange={(event) => setTyped(event.target.value)}
+                            className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-base" />
+                        <button type="submit" className="panel-btn panel-btn-primary">Enviar</button>
+                    </form>}
 
                     {needsSetup ? <div className="mx-auto mb-2 max-w-xs rounded-xl border border-sky-200 bg-sky-50 p-3 text-left">
                         <p className="text-xs font-bold text-sky-900">Preparar la voz masculina</p>

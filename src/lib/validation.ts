@@ -90,6 +90,10 @@ export const visitWorkInputSchema = z.object({
     notes: z.string().trim().max(2000, 'Máximo 2000 caracteres'),
     pendingReason: z.string().trim().max(1000, 'Máximo 1000 caracteres'),
 });
+export const visitTimesSchema = z.object({
+    startedAt: z.iso.datetime({ offset: true }).optional(),
+    leftAt: z.iso.datetime({ offset: true }).optional(),
+}).refine((value) => value.startedAt || value.leftAt, 'Indica la hora que quieres corregir');
 export const pumpActionSchema = z.enum(['start', 'stop']);
 export const visitProductSchema = z.object({
     product: z.enum(PRODUCTS.map(({ key }) => key)),

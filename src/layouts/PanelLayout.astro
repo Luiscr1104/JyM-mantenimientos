@@ -3,6 +3,7 @@ import '@/styles/global.css';
 import { Home, Users, Inbox, Settings, LogOut, Route, CalendarDays, ChartColumn } from 'lucide-react';
 import AutomaticVisitStatus from '@/components/panel/AutomaticVisitStatus';
 import VoiceConversation from '@/components/panel/VoiceConversation';
+import ArrivalPrompt from '@/components/panel/ArrivalPrompt';
 
 interface Props {
     title: string;
@@ -188,6 +189,7 @@ const isActive = (href: string, exact: boolean) =>
                 </nav>
             </div>
         </div>
+        <ArrivalPrompt client:idle userId={Astro.locals.user?.id ?? ''} />
         <VoiceConversation client:load />
         <script>
             import { clearOfflineData, listEncrypted } from '@/lib/offline-storage';
