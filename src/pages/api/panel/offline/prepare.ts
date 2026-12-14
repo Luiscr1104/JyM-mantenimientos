@@ -63,6 +63,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
         route: plan?.stops.map((stop) => stop.visitId) ?? [],
         origin: plan?.origin ?? null,
         polyline: plan?.polyline ?? null,
+        distanceMeters: plan?.distanceMeters ?? null,
+        durationSeconds: plan?.durationSeconds ?? null,
+        routeSource: plan?.source ?? null,
         done: all.filter(({ visit }) => visit.status === 'completed').map(({ visit, property, client }) => ({
             id: visit.id, name: property.alias, clientName: client.name, status: 'completed' as const,
             startedAt: visit.startedAt?.toISOString() ?? null,

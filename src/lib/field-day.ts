@@ -7,6 +7,10 @@ export interface DayExtras {
     route: string[];
     origin: { lat: number; lng: number; label: string } | null;
     polyline: string | null;
+    /** Opcionales: lo guardado antes en el teléfono no los trae. */
+    distanceMeters?: number | null;
+    durationSeconds?: number | null;
+    routeSource?: string | null;
     done: DayVisit[];
     water: OpenWaterTask[];
     reminders: Array<{ id: string; title: string; dueDate: string; dueAt: string | null }>;
