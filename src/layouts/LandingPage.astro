@@ -1,0 +1,306 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '@/layouts/Layout.astro';
+import Header from '@/components/site/Header.astro';
+import Footer from '@/components/site/Footer.astro';
+import VisitReport from '@/components/site/VisitReport.astro';
+import HeroScene from '@/components/site/HeroScene.astro';
+import LeadForm from '@/components/site/LeadForm.astro';
+import Icon from '@/components/site/Icon.astro';
+import PhotoSlot from '@/components/site/PhotoSlot.astro';
+import { BEFORE_AFTER, BUSINESS, HERO_ALT, MAP_PHOTO, PAGES, PHOTOS, pageByKey, PLANS, SERVICES, STEPS, UI, ZONE_NAMES, whatsappUrl, type Lang, type Page } from '@/lib/site-content';
+import { pageSchema } from '@/lib/schema-org';
+import { getLatestFacebookReels } from '@/lib/social';
+
+interface Props {
+    page: Page;
+    lang: Lang;
+}
+
+const { page, lang } = Astro.props;
+const text = page[lang];
+const ui = UI[lang];
+const other: Lang = lang === 'es' ? 'en' : 'es';
+const isHome = page.kind === 'home';
+const specials = PAGES.filter((item) => item.kind !== 'home' && item.key !== page.key);
+const specialIcons: Record<string, 'sparkles' | 'droplet' | 'clipboard'> = { airbnb: 'sparkles', green: 'droplet', report: 'clipboard' };
+const [, h1Head, h1Accent] = text.h1.match(/^(.*?\s(?:en|in)\s)(.+)$/) ?? [null, text.h1, ''];
+const photos = PHOTOS[lang][page.key];
+const serviceIcons = ['sparkles', 'flask', 'gear', 'droplet', 'spray'] as const;
+const reels = isHome && lang === 'es' ? await getLatestFacebookReels(4) : [];
+---
+
+<Layout
+    title={text.title}
+    description={text.description}
+    path={text.path}
+    lang={lang}
+    alternates={{ es: page.es.path, en: page.en.path }}
+    schema={pageSchema(page, lang)}
+>
+    <Header lang={lang} switchTo={page[other].path} whatsapp={text.whatsapp} />
+
+    <main id="contenido">
+        <section class:list={['hero', !isHome && 'hero--compact']}>
+            <HeroScene alt={HERO_ALT[lang]} />
+            <div class="wrap hero-inner">
+                <div class="hero-copy">
+                    <p class="eyebrow eyebrow--pill">{ui.eyebrows.hero}</p>
+                    <h1>{h1Head}{h1Accent && <span class="grad">{h1Accent}</span>}</h1>
+                    <p class="hero-lead">{text.lead}</p>
+                    <div class="actions">
+                        <a class="btn btn-wa btn-lg" href={whatsappUrl(text.whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.quote}</a>
+                        <a class="btn btn-ghost btn-lg" href={BUSINESS.phoneHref}><Icon name="phone" /> {ui.call} {BUSINESS.phone}</a>
+                    </div>
+                </div>
+                <ul class="hero-bar">
+                    {ui.trust.map((item) => (
+                        <li><Icon name={item.icon} size={20} /> <span><strong>{item.title}</strong> <span class="hero-bar-text">{item.text}</span></span></li>
+                    ))}
+                </ul>
+            </div>
+        </section>
+
+        {(isHome || page.kind === 'report') && (
+            <section class="band" id="report">
+                <div class="wrap feature">
+                    <div class="feature-text">
+                        <p class="eyebrow">{ui.eyebrows.report}</p>
+                        <h2>{ui.reportTitle}</h2>
+                        <p>{ui.reportBody}</p>
+                        {isHome && (
+                            <p><a class="btn btn-outline" href={pageByKey('report')[lang].path}>{ui.reportLink} <Icon name="arrow" size={18} /></a></p>
+                        )}
+                    </div>
+                    <div class="report-wrap"><VisitReport lang={lang} /></div>
+                </div>
+            </section>
+        )}
+
+        {text.sections.map((section, index) => (
+            <section class="band">
+                <div class:list={['wrap', 'feature', index % 2 === 1 && 'feature--flip']}>
+                    <div class="feature-text">
+                        <h2>{section.heading}</h2>
+                        {section.body.map((paragraph) => <p>{paragraph}</p>)}
+                        {section.list && (
+                            <ul class="checks">
+                                {section.list.map((item) => <li><Icon name="check" size={18} /> {item}</li>)}
+                            </ul>
+                        )}
+                    </div>
+                    {photos.sections[index] && (
+                        <PhotoSlot label={photos.sections[index].label} alt={photos.sections[index].alt} ratio="4/3" />
+                    )}
+                </div>
+            </section>
+        ))}
+
+        {isHome && (
+            <section class="band" id="zones">
+                <div class="wrap feature feature--flip">
+                    <div class="feature-text">
+                        <p class="eyebrow">{ui.eyebrows.zones}</p>
+                        <h2>{ui.zonesTitle}</h2>
+                        <p>{ui.zonesIntro}</p>
+                        <ul class="chips">
+                            {ZONE_NAMES.map((zone) => <li>{zone}</li>)}
+                        </ul>
+                    </div>
+                    <PhotoSlot label={MAP_PHOTO[lang].label} alt={MAP_PHOTO[lang].alt} ratio="4/3" />
+                </div>
+            </section>
+        )}
+
+        {page.kind !== 'report' && (
+            <section class="band band-water" id="services">
+                <div class="wrap">
+                    <div class="section-head">
+                        <p class="eyebrow">{ui.eyebrows.services}</p>
+                        <h2>{ui.servicesTitle}</h2>
+                    </div>
+                    <ul class="cards">
+                        {SERVICES[lang].map((service, index) => (
+                            <li class="card">
+                                <span class="card-icon"><Icon name={serviceIcons[index]} size={26} /></span>
+                                <h3>{service.name}</h3>
+                                <p>{service.text}</p>
+                            </li>
+                        ))}
+                        <li class="card card-cta">
+                            <h3>{ui.contactTitle}</h3>
+                            <a class="btn btn-wa" href={whatsappUrl(text.whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.whatsapp}</a>
+                        </li>
+                    </ul>
+                    {specials.length > 0 && (
+                        <div class="specials">
+                            <h3>{ui.specialTitle}</h3>
+                            <ul>
+                                {specials.map((item) => (
+                                    <li>
+                                        <a href={item[lang].path}>
+                                            <span class="card-icon"><Icon name={specialIcons[item.key] ?? 'sparkles'} size={22} /></span>
+                                            <span class="specials-text"><strong>{item[lang].nav}</strong><span>{item[lang].lead}</span></span>
+                                            <Icon name="arrow" size={18} />
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </div>
+            </section>
+        )}
+
+        {page.kind !== 'report' && (
+            <section class="band" id="results">
+                <div class="wrap">
+                    <div class="section-head">
+                        <p class="eyebrow">{ui.eyebrows.results}</p>
+                        <h2>{ui.beforeAfterTitle}</h2>
+                        <p>{ui.beforeAfterIntro}</p>
+                    </div>
+                    <div class="ba-list">
+                        {BEFORE_AFTER[lang].map((pair) => (
+                            <figure class="ba">
+                                <div class="ba-pair">
+                                    <div>
+                                        <PhotoSlot label={pair.before.label} alt={pair.before.alt} ratio="4/3" />
+                                        <span class="ba-tag">{ui.before}</span>
+                                    </div>
+                                    <div>
+                                        <PhotoSlot label={pair.after.label} alt={pair.after.alt} ratio="4/3" />
+                                        <span class="ba-tag ba-tag--after">{ui.after}</span>
+                                    </div>
+                                </div>
+                                <figcaption>{pair.title}</figcaption>
+                            </figure>
+                        ))}
+                    </div>
+                </div>
+            </section>
+        )}
+
+        <section class="band" id="steps">
+            <div class="wrap">
+                <div class="section-head"><p class="eyebrow">{ui.eyebrows.steps}</p><h2>{ui.stepsTitle}</h2></div>
+                <ol class="steps">
+                    {STEPS[lang].map((step) => (
+                        <li>
+                            <h3>{step.name}</h3>
+                            <p>{step.text}</p>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+        </section>
+
+        <section class="band band-water" id="plans">
+            <div class="wrap">
+                <div class="section-head">
+                    <p class="eyebrow">{ui.eyebrows.plans}</p>
+                    <h2>{ui.plansTitle}</h2>
+                    <p>{ui.plansIntro}</p>
+                </div>
+                <div class="plans">
+                    {PLANS[lang].map((plan, index) => (
+                        <div class:list={['plan', index === PLANS[lang].length - 1 && 'plan--featured']}>
+                            {index === PLANS[lang].length - 1 && <span class="plan-badge">{ui.planBadge}</span>}
+                            <h3>{plan.name}</h3>
+                            <p class="plan-price">{plan.price}</p>
+                            <p class="plan-frequency">{plan.frequency}</p>
+                            <ul class="checks">{plan.features.map((feature) => <li><Icon name="check" size={18} /> {feature}</li>)}</ul>
+                            <a class="btn btn-wa" href={whatsappUrl(`${ui.planMessage} ${plan.name}.`)} rel="noopener"><Icon name="whatsapp" /> {ui.planCta}</a>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </section>
+
+        {reels.length > 0 && (
+            <section class="band">
+                <div class="wrap">
+                    <h2>Videos de nuestro trabajo</h2>
+                    <ul class="reels">
+                        {reels.map((reel) => (
+                            <li>
+                                <a href={reel.permalink_url} rel="noopener">
+                                    <Image src={reel.picture} alt={reel.description?.slice(0, 100) || 'Video de JyM Mantenimientos'} width={360} height={640} fit="cover" loading="lazy" />
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </section>
+        )}
+
+        {BUSINESS.mapsUrl && (
+            <section class="band">
+                <div class="wrap">
+                    <h2>{ui.reviewsTitle}</h2>
+                    <p>{ui.reviewsBody}</p>
+                    <a class="btn btn-outline" href={BUSINESS.mapsUrl} rel="noopener">{ui.reviewsLink}</a>
+                </div>
+            </section>
+        )}
+
+        <section class="band" id="faq">
+            <div class="wrap split">
+                <div>
+                    <p class="eyebrow">{ui.eyebrows.faq}</p>
+                    <h2>{ui.faqTitle}</h2>
+                    <p><a class="btn btn-outline" href={whatsappUrl(text.whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.whatsapp}</a></p>
+                </div>
+                <div class="faqs">
+                    {text.faqs.map((faq) => (
+                        <details>
+                            <summary><span>{faq.q}</span><Icon name="arrow" size={18} /></summary>
+                            <p>{faq.a}</p>
+                        </details>
+                    ))}
+                </div>
+            </div>
+        </section>
+
+        <section class="contact" id="contact">
+            <div class="wrap split">
+                <div>
+                    <p class="eyebrow">{ui.eyebrows.contact}</p>
+                    <h2>{ui.contactTitle}</h2>
+                    <p>{ui.contactBody}</p>
+                    <a class="btn btn-wa btn-lg" href={whatsappUrl(text.whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.whatsapp} {BUSINESS.phone}</a>
+                    <h3 class="contact-next-title">{ui.contactNextTitle}</h3>
+                    <ol class="contact-next">
+                        {ui.contactNext.map((item) => <li>{item}</li>)}
+                    </ol>
+                </div>
+                <LeadForm lang={lang} />
+            </div>
+        </section>
+    </main>
+
+    <Footer lang={lang} whatsapp={text.whatsapp} />
+</Layout>
+
+<script>
+    // Aparición suave al hacer scroll. Sin JS o con movimiento reducido todo queda visible.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+        const targets = document.querySelectorAll('.band .wrap > *, .contact .wrap > *');
+        document.documentElement.classList.add('reveal-on');
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('in');
+                        observer.unobserve(entry.target);
+                    }
+                }
+            },
+            { rootMargin: '0px 0px -8% 0px' },
+        );
+        targets.forEach((el) => {
+            el.classList.add('reveal');
+            observer.observe(el);
+        });
+    }
+</script>

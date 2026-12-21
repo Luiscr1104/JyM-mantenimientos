@@ -1,0 +1,25 @@
+---
+import { SAMPLE_REPORT, type Lang } from '@/lib/site-content';
+
+const { lang } = Astro.props as { lang: Lang };
+const report = SAMPLE_REPORT[lang];
+---
+
+<figure class="report">
+    <figcaption>{report.label}</figcaption>
+    <p class="report-property">{report.property}</p>
+    <p class="report-date">{report.date}</p>
+    <p class="report-title">{report.tasksTitle}</p>
+    <ul class="report-tasks">
+        {report.tasks.map((task, index) => <li style={`--i:${index}`}>{task}</li>)}
+    </ul>
+    <p class="report-title">{report.productsTitle}</p>
+    <dl class="report-products">
+        {report.products.map(([name, amount]) => (
+            <div>
+                <dt>{name}</dt>
+                <dd>{amount}</dd>
+            </div>
+        ))}
+    </dl>
+</figure>

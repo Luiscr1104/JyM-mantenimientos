@@ -1,0 +1,19 @@
+---
+import LandingPage from '@/layouts/LandingPage.astro';
+import { PAGES, type Lang, type Page } from '@/lib/site-content';
+
+export const prerender = true;
+
+export function getStaticPaths() {
+    return PAGES.flatMap((page) =>
+        (['es', 'en'] as const).map((lang) => ({
+            params: { path: page[lang].path.slice(1) || undefined },
+            props: { page, lang },
+        })),
+    );
+}
+
+const { page, lang } = Astro.props as { page: Page; lang: Lang };
+---
+
+<LandingPage page={page} lang={lang} />

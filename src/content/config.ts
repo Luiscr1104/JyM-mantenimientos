@@ -6,6 +6,7 @@ const blogCollection = defineCollection({
         title: z.string(),
         description: z.string(),
         pubDate: z.date(),
+        updatedDate: z.date().optional(),
         author: z.string().default('JyM Mantenimientos'),
         image: z.string().optional(),
         tags: z.array(z.string()).default([]),

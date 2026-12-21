@@ -5,12 +5,17 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import vercel from '@astrojs/vercel';
+import { absoluteUrl, findPage } from './src/lib/site-content.ts';
 
 // https://astro.build/config
 export default defineConfig({
     site: 'https://jymmantenimientos.com',
     output: 'server',
     adapter: vercel(),
+    // Las miniaturas de Facebook caducan: se descargan y optimizan en el build.
+    image: {
+        remotePatterns: [{ protocol: 'https', hostname: '**.fbcdn.net' }],
+    },
     security: {
         // Conservar CSRF y confiar solo en el host público que reenvía Vercel.
         checkOrigin: true,
@@ -28,6 +33,23 @@ export default defineConfig({
                 return !['/panel', '/auth', '/api'].some(
                     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
                 );
+            },
+            // Las rutas ES/EN tienen slugs distintos: los pares salen del contenido.
+            serialize(item) {
+                const path = new URL(item.url).pathname;
+                const found = findPage(path);
+                const url = absoluteUrl(path);
+                if (!found) return { ...item, url };
+                const { es, en } = found.page;
+                return {
+                    ...item,
+                    url,
+                    links: [
+                        { lang: 'es-CR', url: absoluteUrl(es.path) },
+                        { lang: 'en', url: absoluteUrl(en.path) },
+                        { lang: 'x-default', url: absoluteUrl(es.path) },
+                    ],
+                };
             },
         }),
     ],

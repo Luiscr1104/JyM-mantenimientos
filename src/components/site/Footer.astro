@@ -1,0 +1,36 @@
+---
+import { BUSINESS, PAGES, UI, whatsappUrl, type Lang } from '@/lib/site-content';
+import Icon from '@/components/site/Icon.astro';
+import { getToday } from '@/lib/dates';
+
+interface Props {
+    lang: Lang;
+    whatsapp: string;
+}
+
+const { lang, whatsapp } = Astro.props;
+const ui = UI[lang];
+const year = getToday().slice(0, 4);
+---
+
+<footer class="footer">
+    <div class="wrap footer-grid">
+        <div>
+            <p class="footer-name">{BUSINESS.name}</p>
+            <p>{ui.footerAbout}</p>
+            <p>{ui.hours}</p>
+            <p><a href={BUSINESS.phoneHref}>{BUSINESS.phone}</a></p>
+            <p><a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a></p>
+        </div>
+        <ul>
+            {PAGES.map((page) => <li><a href={page[lang].path}>{page[lang].nav}</a></li>)}
+            <li><a href="/blog">{ui.blog}</a></li>
+        </ul>
+    </div>
+    <p class="wrap footer-legal">© {year} {BUSINESS.name}. {ui.rights}</p>
+</footer>
+
+<div class="sticky-contact">
+    <a class="btn btn-wa" href={whatsappUrl(whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.whatsapp}</a>
+    <a class="btn btn-call" href={BUSINESS.phoneHref}><Icon name="phone" /> {ui.call}</a>
+</div>

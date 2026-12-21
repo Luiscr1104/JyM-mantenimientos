@@ -48,7 +48,12 @@ export const leadInputSchema = z.object({
     name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
     phone: z.string().trim().min(6, 'El teléfono es obligatorio').max(40),
     email: optionalEmail,
-    message: z.string().trim().min(10, 'Cuéntanos un poco más').max(2000),
+    // Opcional: el formulario público pide pocos datos para no perder clientes.
+    message: z.string().trim().max(2000).optional().default(''),
+    // Datos del formulario público; se guardan dentro del mensaje.
+    zone: optionalText(80),
+    propertyType: optionalText(80),
+    lang: z.enum(['es', 'en']).optional(),
     // Honeypot: los humanos lo dejan vacío.
     website: z.string().max(0).optional().default(''),
 });

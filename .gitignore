@@ -27,3 +27,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# Originales de fotos y videos (pueden llevar GPS): no subir
+fotos-web/

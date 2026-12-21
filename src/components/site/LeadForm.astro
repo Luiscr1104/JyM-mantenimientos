@@ -1,0 +1,70 @@
+---
+import { FORM, ZONE_NAMES, type Lang } from '@/lib/site-content';
+
+const { lang } = Astro.props as { lang: Lang };
+const t = FORM[lang];
+---
+
+<form class="lead-form" method="post" action="/api/leads" data-ok={t.ok} data-error={t.error} data-sending={t.sending}>
+    <input type="hidden" name="lang" value={lang} />
+    <div class="hp" aria-hidden="true">
+        <label>No llenar <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+    </div>
+    <label>{t.name}<input name="name" type="text" autocomplete="name" minlength="2" maxlength="120" required /></label>
+    <label>{t.phone}<input name="phone" type="tel" autocomplete="tel" inputmode="tel" minlength="6" maxlength="40" required /></label>
+    <label>{t.email}<input name="email" type="email" autocomplete="email" /></label>
+    <div class="lead-pair">
+        <label>
+            {t.zone}
+            <select name="zone">
+                {ZONE_NAMES.map((zone) => <option>{zone}</option>)}
+                <option>{t.zoneOther}</option>
+            </select>
+        </label>
+        <label>
+            {t.propertyType}
+            <select name="propertyType">
+                {t.types.map((type) => <option>{type}</option>)}
+            </select>
+        </label>
+    </div>
+    <label>{t.message}<textarea name="message" rows="3" maxlength="2000" placeholder={t.placeholder}></textarea></label>
+    <button class="btn btn-wa" type="submit">{t.submit}</button>
+    <p class="lead-status" role="status"></p>
+</form>
+
+<script>
+    for (const form of document.querySelectorAll<HTMLFormElement>('.lead-form')) {
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const button = form.querySelector('button')!;
+            const status = form.querySelector<HTMLElement>('.lead-status')!;
+            const label = button.textContent;
+            button.disabled = true;
+            button.textContent = form.dataset.sending!;
+            status.textContent = '';
+
+            let ok = false;
+            let message = form.dataset.error!;
+            try {
+                const response = await fetch('/api/leads', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(Object.fromEntries(new FormData(form))),
+                });
+                const data = await response.json().catch(() => ({}));
+                ok = response.ok;
+                // La API responde en español; en inglés se usa el mensaje propio.
+                if (!ok && data.error && document.documentElement.lang.startsWith('es')) message = data.error;
+            } catch {
+                ok = false;
+            }
+
+            button.disabled = false;
+            button.textContent = label;
+            status.textContent = ok ? form.dataset.ok! : message;
+            status.dataset.state = ok ? 'ok' : 'error';
+            if (ok) form.reset();
+        });
+    }
+</script>

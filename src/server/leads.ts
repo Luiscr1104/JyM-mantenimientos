@@ -1,5 +1,6 @@
 import { count, desc, eq } from 'drizzle-orm';
 import { db, leads } from '@/db';
+import { leadMessage } from '@/lib/lead-message';
 import { nullIfEmpty, type LeadInput } from '@/lib/validation';
 
 export type LeadStatus = 'new' | 'contacted' | 'quoted' | 'won' | 'lost';
@@ -29,7 +30,7 @@ export async function createLead(input: LeadInput) {
             name: input.name,
             phone: input.phone,
             email: nullIfEmpty(input.email),
-            message: input.message,
+            message: leadMessage(input),
             source: 'website',
         })
         .returning();

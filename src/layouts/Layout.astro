@@ -1,176 +1,63 @@
 ---
 import '@fontsource-variable/inter/wght.css';
-import "@/styles/global.css";
+import displayFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import '@/styles/site.css';
+import { UI, absoluteUrl, type Lang } from '@/lib/site-content';
+import { serializeJsonLd } from '@/lib/schema-org';
 
 interface Props {
     title: string;
-    description?: string;
-    canonical?: string;
+    description: string;
+    path: string;
+    lang?: Lang;
+    /** Rutas equivalentes en cada idioma, para hreflang. */
+    alternates?: { es: string; en: string };
+    type?: 'website' | 'article';
+    schema?: object;
 }
 
-const {
-    title,
-    description = "Mantenimiento profesional de piscinas en La Fortuna y San Carlos. Especialistas en casas de Airbnb y alquiler vacacional. Agua cristalina garantizada.",
-    canonical,
-} = Astro.props;
-
-const siteUrl = "https://jymmantenimientos.com";
-const canonicalURL = canonical || Astro.url.pathname;
-
-const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "PoolService",
-    name: "JyM Mantenimientos",
-    description:
-        "Expertos en mantenimiento de piscinas para Airbnb y casas vacacionales en La Fortuna y San Carlos. Agua cristalina garantizada.",
-    image: "https://jymmantenimientos.com/og-image.jpg",
-    "@id": "https://jymmantenimientos.com",
-    url: "https://jymmantenimientos.com",
-    telephone: "+506-7102-9497",
-    priceRange: "$$",
-    address: {
-        "@type": "PostalAddress",
-        streetAddress: "La Fortuna de San Carlos",
-        addressLocality: "La Fortuna",
-        addressRegion: "Alajuela",
-        addressCountry: "CR",
-    },
-    geo: {
-        "@type": "GeoCoordinates",
-        latitude: 10.4709,
-        longitude: -84.6453,
-    },
-    areaServed: [
-        {
-            "@type": "City",
-            name: "La Fortuna",
-            "@id": "https://www.wikidata.org/wiki/Q1017891",
-        },
-        {
-            "@type": "City",
-            name: "San Carlos",
-            "@id": "https://www.wikidata.org/wiki/Q1018162",
-        },
-    ],
-    openingHoursSpecification: {
-        "@type": "OpeningHoursSpecification",
-        dayOfWeek: [
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-        ],
-        opens: "07:00",
-        closes: "17:00",
-    },
-    hasOfferCatalog: {
-        "@type": "OfferCatalog",
-        name: "Servicios de Mantenimiento de Piscinas",
-        itemListElement: [
-            {
-                "@type": "Offer",
-                itemOffered: {
-                    "@type": "Service",
-                    name: "Mantenimiento Preventivo de Piscinas",
-                    description:
-                        "Servicio regular de mantenimiento para mantener tu piscina en perfecto estado",
-                },
-            },
-            {
-                "@type": "Offer",
-                itemOffered: {
-                    "@type": "Service",
-                    name: "Tratamiento de Agua Verde",
-                    description:
-                        "Recuperación de piscinas con problemas de algas y agua turbia",
-                },
-            },
-            {
-                "@type": "Offer",
-                itemOffered: {
-                    "@type": "Service",
-                    name: "Limpieza Profunda",
-                    description:
-                        "Limpieza completa de piscinas incluyendo paredes, fondo y filtros",
-                },
-            },
-            {
-                "@type": "Offer",
-                itemOffered: {
-                    "@type": "Service",
-                    name: "Mantenimiento para Airbnb",
-                    description:
-                        "Servicio especializado para propiedades vacacionales y casas de alquiler",
-                },
-            },
-        ],
-    },
-    sameAs: [
-        "https://facebook.com/jymmantenimientos",
-        "https://instagram.com/jymmantenimientos",
-    ],
-};
+const { title, description, path, lang = 'es', alternates, type = 'website', schema } = Astro.props;
+const ui = UI[lang];
+const url = absoluteUrl(path);
+const image = absoluteUrl(ui.ogImage);
 ---
 
 <!doctype html>
-<html lang="es" class="scroll-smooth">
+<html lang={ui.htmlLang}>
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width" />
-        <link rel="icon" type="image/png" href="/brand-icon-64.png" />
-        <link rel="apple-touch-icon" href="/brand-icon-180.png" />
-        <meta name="generator" content={Astro.generator} />
-
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#050B14" />
+        <meta name="color-scheme" content="dark" />
         <title>{title}</title>
         <meta name="description" content={description} />
-        <meta
-            name="keywords"
-            content="mantenimiento de piscinas, La Fortuna, San Carlos, Airbnb, limpieza de piscinas, Costa Rica, mantenimiento vacacional"
-        />
-        <link rel="canonical" href={`${siteUrl}${canonicalURL}`} />
+        <link rel="canonical" href={url} />
+        {alternates && (
+            <>
+                <link rel="alternate" hreflang="es-CR" href={absoluteUrl(alternates.es)} />
+                <link rel="alternate" hreflang="en" href={absoluteUrl(alternates.en)} />
+                <link rel="alternate" hreflang="x-default" href={absoluteUrl(alternates.es)} />
+            </>
+        )}
+        <link rel="icon" type="image/png" href="/brand-icon-64.png" />
+        <link rel="apple-touch-icon" href="/brand-icon-180.png" />
+        <link rel="preload" href={displayFont} as="font" type="font/woff2" crossorigin />
 
-        <!-- Open Graph / Facebook -->
-        <meta property="og:type" content="website" />
-        <meta property="og:locale" content="es_CR" />
-        <meta property="og:url" content={siteUrl} />
+        <meta property="og:type" content={type} />
+        <meta property="og:locale" content={ui.ogLocale} />
+        <meta property="og:site_name" content="JyM Mantenimientos" />
+        <meta property="og:url" content={url} />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
-        <meta property="og:image" content={`${siteUrl}/og-image.jpg`} />
+        <meta property="og:image" content={image} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
 
-        <!-- Twitter -->
-        <meta property="twitter:card" content="summary_large_image" />
-        <meta property="twitter:url" content={siteUrl} />
-        <meta property="twitter:title" content={title} />
-        <meta property="twitter:description" content={description} />
-        <meta property="twitter:image" content={`${siteUrl}/og-image.jpg`} />
-
-
-        <script
-            type="application/ld+json"
-            is:inline
-            set:html={JSON.stringify(schemaData)}
-        />
+        {schema && <script type="application/ld+json" is:inline set:html={serializeJsonLd(schema)} />}
     </head>
-    <body class="min-h-screen bg-background font-sans antialiased relative">
-        <div
-            class="absolute inset-0 -z-10 h-full w-full bg-gradient-to-br from-sky-50 via-blue-50 to-white bg-[linear-gradient(to_right,#f0f0f0_1px,transparent_1px),linear-gradient(to_bottom,#f0f0f0_1px,transparent_1px)] bg-[size:6rem_4rem]"
-        >
-            <div
-                class="absolute bottom-0 left-0 right-0 top-0 bg-[radial-gradient(circle_1200px_at_50%_300px,rgba(201,235,255,0.4),transparent)]"
-            >
-            </div>
-        </div>
+    <body>
+        <a class="skip" href="#contenido">{ui.skip}</a>
         <slot />
     </body>
 </html>
-
-<style is:global>
-    :root {
-        --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
-    }
-    body {
-        font-family: var(--font-sans);
-    }
-</style>

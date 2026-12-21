@@ -1,0 +1,34 @@
+---
+import Icon from './Icon.astro';
+
+/**
+ * Marcador de imagen. Muestra qué foto va en este lugar y reserva el espacio exacto
+ * (aspect-ratio) para que al cambiarlo por la foto real no haya CLS.
+ *
+ * Para reemplazarlo: importar la foto desde `@/assets/...` y usar
+ *   <Image src={foto} alt={alt} widths={[480, 800, 1200]} sizes="(min-width: 62rem) 40vw, 100vw" />
+ * (en el hero: loading="eager" fetchpriority="high"; en el resto, lazy).
+ * `grep -rn data-photo-slot dist` lista las que faltan. El `alt` ya viene redactado
+ * para SEO en `data-alt`.
+ */
+interface Props {
+    label: string;
+    alt: string;
+    ratio?: '4/3' | '16/9' | '1/1' | '3/4' | '21/9';
+    tone?: 'light' | 'dark';
+    class?: string;
+}
+
+const { label, alt, ratio = '4/3', tone = 'light', class: extra = '' } = Astro.props;
+---
+
+<div
+    class:list={['photo-slot', `photo-slot--${tone}`, extra]}
+    style={`aspect-ratio:${ratio.replace('/', ' / ')}`}
+    data-photo-slot
+    data-alt={alt}
+    aria-hidden="true"
+>
+    <Icon name="wave" size={96} />
+    <span class="photo-slot-label"><Icon name="camera" size={16} /> Imagen: {label}</span>
+</div>

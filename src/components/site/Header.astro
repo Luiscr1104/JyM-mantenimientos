@@ -1,0 +1,78 @@
+---
+import { Image } from 'astro:assets';
+import Icon from '@/components/site/Icon.astro';
+import logo from '@/assets/brand-logo-light.png';
+import { BUSINESS, PAGES, UI, pageByKey, whatsappUrl, type Lang } from '@/lib/site-content';
+
+interface Props {
+    lang: Lang;
+    /** Ruta equivalente en el otro idioma. */
+    switchTo: string;
+    whatsapp: string;
+    /** En páginas sin formulario propio apunta a la portada. */
+    quoteHref?: string;
+}
+
+const { lang, switchTo, whatsapp, quoteHref = '#contact' } = Astro.props;
+const ui = UI[lang];
+const home = pageByKey('home')[lang].path;
+const sections = [
+    { id: 'services', label: ui.nav.services },
+    { id: 'plans', label: ui.nav.plans },
+    { id: 'steps', label: ui.nav.steps },
+    { id: 'faq', label: ui.nav.faq },
+].map((item) => ({ ...item, href: `${home}#${item.id}` }));
+const specials = PAGES.filter((page) => page.kind !== 'home').map((page) => page[lang]);
+---
+
+<header class="header">
+    <div class="wrap header-row">
+        <a href={home} class="header-logo">
+            <Image src={logo} alt={BUSINESS.name} width={104} densities={[1, 2, 3]} loading="eager" />
+        </a>
+        <nav class="header-nav" aria-label={ui.menu}>
+            {sections.map((item) => <a href={item.href}>{item.label}</a>)}
+            <a href="/blog">{ui.blog}</a>
+        </nav>
+        <a class="header-lang" href={switchTo} hreflang={lang === 'es' ? 'en' : 'es-CR'}>{ui.switchLabel}</a>
+        <a class="btn btn-wa header-wa" href={whatsappUrl(whatsapp)} rel="noopener"><Icon name="whatsapp" /> {ui.whatsapp}</a>
+        <details class="menu">
+            <summary>{ui.menu}</summary>
+            <nav aria-label={ui.menu}>
+                <div>
+                    <ul>
+                        {sections.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+                        <li><a href="/blog">{ui.blog}</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p>{ui.specialTitle}</p>
+                    <ul>
+                        {specials.map((link) => <li><a href={link.path}>{link.nav}</a></li>)}
+                    </ul>
+                </div>
+                <div>
+                    <a class="btn btn-wa" href={quoteHref}>{ui.quote}</a>
+                </div>
+            </nav>
+        </details>
+    </div>
+</header>
+
+<script>
+    const header = document.querySelector('.header');
+    const onScroll = () => header?.classList.toggle('is-scrolled', window.scrollY > 8);
+    onScroll();
+    addEventListener('scroll', onScroll, { passive: true });
+    const menu = document.querySelector<HTMLDetailsElement>('.menu');
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu?.open) {
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+        }
+    });
+    menu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => (menu.open = false)));
+    document.addEventListener('click', (event) => {
+        if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
+</script>
