@@ -1,21 +1,33 @@
 ---
 import { Picture } from 'astro:assets';
-import heroPhoto from '@/assets/hero-pool.jpg';
+import volcanPhoto from '@/assets/hero-volcan.webp';
+import tecnicoPhoto from '@/assets/hero-tecnico.webp';
+import { HERO_ALT, type Lang } from '@/lib/site-content';
 
 /**
- * Fondo del hero: foto con parallax y degradados que la integran al tema oscuro.
- * La foto es la imagen principal (LCP), por eso carga con prioridad y lleva alt real.
- * Sin librerías: el script mueve la capa con rAF mientras el hero está visible y no hace
- * nada con movimiento reducido.
- *
- * Nota: la foto mide 1344 px de ancho; en pantallas muy grandes se estira. Para el mejor
- * resultado, reemplazar `src/assets/hero-pool.jpg` por una de 2400 px o más.
+ * Fondo del hero: foto con parallax vertical sutil y degradados que la integran al tema oscuro.
+ * Con `slider` (inicio) las dos fotos se alternan con un fundido; sin él queda solo la del técnico.
+ * La primera foto es la imagen principal (LCP), por eso carga con prioridad. La segunda vive en
+ * un <template> y se inserta después de `load`. Con movimiento reducido o sin JS no se descarga,
+ * no hay rotación ni parallax.
  */
 interface Props {
-    alt: string;
+    lang: Lang;
+    slider?: boolean;
 }
 
-const { alt } = Astro.props;
+const { lang, slider = false } = Astro.props;
+const volcan = { name: 'volcan', src: volcanPhoto, alt: HERO_ALT[lang].volcan };
+const tecnico = { name: 'tecnico', src: tecnicoPhoto, alt: HERO_ALT[lang].tecnico };
+const first = slider ? volcan : tecnico;
+const picture = {
+    widths: [640, 960, 1280, 1672],
+    sizes: '100vw',
+    formats: ['avif' as const, 'webp' as const],
+    fallbackFormat: 'jpg' as const,
+    quality: 55,
+    decoding: 'async' as const,
+};
 ---
 
 <script is:inline>
@@ -23,19 +35,17 @@ const { alt } = Astro.props;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('scene-live');
 </script>
 <div class="scene" data-hero-scene>
-    <div class="scene-layer scene-photo" data-speed="0.14" data-hero-photo>
-        <Picture
-            src={heroPhoto}
-            alt={alt}
-            widths={[640, 960, 1344]}
-            sizes="100vw"
-            formats={['avif', 'webp']}
-            fallbackFormat="jpg"
-            quality={72}
-            loading="eager"
-            fetchpriority="high"
-            decoding="async"
-        />
+    <div class="scene-layer scene-photo" data-speed="0.1">
+        <div class={`scene-slide scene-slide--${first.name} scene-slide--first is-active`}>
+            <Picture {...picture} src={first.src} alt={first.alt} loading="eager" fetchpriority="high" />
+        </div>
+        {slider && (
+            <template>
+                <div class="scene-slide scene-slide--tecnico" aria-hidden="true">
+                    <Picture {...picture} src={tecnico.src} alt={tecnico.alt} loading="eager" fetchpriority="low" />
+                </div>
+            </template>
+        )}
     </div>
     <div class="scene-shade" aria-hidden="true"></div>
     <div class="scene-glow" aria-hidden="true"></div>
@@ -51,38 +61,61 @@ const { alt } = Astro.props;
             speed: Number(el.getAttribute('data-speed')),
         }));
         const scale = matchMedia('(max-width: 47.99rem)').matches ? 0.5 : 1;
-        const pointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
         let visible = true;
         let frame = 0;
-        let mx = 0;
-        let my = 0;
 
         const paint = () => {
             frame = 0;
             const y = Math.min(window.scrollY, hero.offsetHeight);
-            for (const { el, speed } of layers) {
-                el.style.setProperty('--dx', `${(pointer ? mx * 24 : 0).toFixed(1)}px`);
-                el.style.setProperty('--dy', `${(y * speed * scale + (pointer ? my * 14 : 0)).toFixed(1)}px`);
-            }
+            for (const { el, speed } of layers) el.style.setProperty('--dy', `${(y * speed * scale).toFixed(1)}px`);
         };
         const request = () => {
             if (visible && !frame) frame = requestAnimationFrame(paint);
         };
 
+        // Rotación de fotos (solo si hay segunda foto).
+        const template = scene.querySelector('template');
+        let slides: HTMLElement[] = [];
+        let current = 0;
+        let timer = 0;
+
+        const schedule = () => {
+            clearTimeout(timer);
+            if (slides.length < 2 || !visible || document.hidden) return;
+            timer = window.setTimeout(() => {
+                current = (current + 1) % slides.length;
+                slides.forEach((slide, i) => {
+                    slide.classList.toggle('is-active', i === current);
+                    slide.toggleAttribute('aria-hidden', i !== current);
+                });
+                schedule();
+            }, 7000);
+        };
+
+        const startSlider = async () => {
+            if (!template) return;
+            const slide = template.content.firstElementChild as HTMLElement;
+            template.parentElement?.append(slide);
+            try {
+                await slide.querySelector('img')?.decode();
+            } catch {
+                slide.remove(); // Si la foto no carga, queda la primera.
+                return;
+            }
+            slides = [...scene.querySelectorAll<HTMLElement>('.scene-slide')];
+            schedule();
+        };
+
         new IntersectionObserver(([entry]) => {
             visible = entry.isIntersecting;
             if (visible) request();
+            schedule();
         }).observe(hero);
-
+        document.addEventListener('visibilitychange', schedule);
         addEventListener('scroll', request, { passive: true });
-        if (pointer) {
-            hero.addEventListener('pointermove', (event) => {
-                const box = hero.getBoundingClientRect();
-                mx = (event.clientX - box.left) / box.width - 0.5;
-                my = (event.clientY - box.top) / box.height - 0.5;
-                request();
-            });
-        }
         paint();
+
+        if (document.readyState === 'complete') startSlider();
+        else addEventListener('load', startSlider, { once: true });
     }
 </script>

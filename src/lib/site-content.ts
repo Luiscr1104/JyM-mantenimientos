@@ -672,10 +672,16 @@ export const PHOTOS: Record<Lang, Record<string, PagePhotos>> = {
     },
 };
 
-/** Foto principal del hero (src/assets/hero-pool.jpg). Alt neutro: no afirma una ubicación. */
-export const HERO_ALT: Record<Lang, string> = {
-    es: 'Piscina limpia con cascada y equipo de limpieza listo para el mantenimiento',
-    en: 'Clean pool with a waterfall and cleaning equipment ready for maintenance',
+/** Fotos del hero (src/assets/hero-*.webp). Alt neutro: no afirma una ubicación. */
+export const HERO_ALT: Record<Lang, { volcan: string; tecnico: string }> = {
+    es: {
+        volcan: 'Técnico limpiando el fondo de una piscina en un jardín con vista a la montaña',
+        tecnico: 'Técnico recogiendo hojas de una piscina limpia con una red',
+    },
+    en: {
+        volcan: 'Technician vacuuming a pool in a garden with a mountain view',
+        tecnico: 'Technician skimming leaves from a clean pool with a net',
+    },
 };
 
 export const MAP_PHOTO: Record<Lang, Photo> = {

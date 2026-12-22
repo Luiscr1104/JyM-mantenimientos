@@ -234,25 +234,29 @@ ul, ol { padding-left: 1.2em; }
 
 /* Foto y capas de color */
 .scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.scene-layer { position: absolute; inset: 0; transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0); }
+.scene-layer { position: absolute; inset: 0; transform: translate3d(0, var(--dy, 0px), 0); }
 .scene-live .scene-layer { will-change: transform; }
-.scene-photo { inset: -16% 0 0 0; }
+.scene-photo { inset: -12% 0 0 0; }
+.scene-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
+.scene-slide.is-active { opacity: 1; }
 .scene-photo picture { display: block; width: 100%; height: 100%; }
 .scene-photo img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 72% 50%;
-    filter: saturate(1.08) contrast(1.04);
 }
-.hero--compact .scene-photo img { object-position: 72% 68%; }
+/* El volcán y el técnico van al centro de la foto */
+.scene-slide--volcan img { object-position: 47% 50%; }
+/* Volteada: así el técnico queda a la derecha, lejos del texto */
+.scene-slide--tecnico img { object-position: 17% 50%; transform: scaleX(-1); }
+.hero--compact .scene-slide--tecnico img { object-position: 17% 65%; }
 .scene-shade {
     position: absolute;
     inset: 0;
     background:
         linear-gradient(180deg, rgb(5 11 20 / 0.62), transparent 7rem),
-        linear-gradient(0deg, rgb(5 11 20 / 0.96) 0%, rgb(5 11 20 / 0.82) 42%, rgb(5 11 20 / 0.2) 78%, rgb(5 11 20 / 0.08) 100%);
+        linear-gradient(0deg, rgb(5 11 20 / 0.94) 0%, rgb(5 11 20 / 0.66) 42%, rgb(5 11 20 / 0.2) 78%, rgb(5 11 20 / 0.08) 100%);
 }
 .scene-shade::after {
     content: '';
@@ -665,7 +669,7 @@ ul, ol { padding-left: 1.2em; }
 .posts time { color: var(--aqua); font-size: 0.85rem; font-weight: 600; }
 
 /* Entrada del hero (solo con JS y sin movimiento reducido) */
-.scene-live .scene-photo img { animation: settle 2.2s cubic-bezier(0.2, 0, 0, 1) backwards; }
+.scene-live .scene-slide--first img { animation: settle 2.2s cubic-bezier(0.2, 0, 0, 1) backwards; }
 .scene-live .hero-copy > :not(h1) { animation: fade-up 0.9s cubic-bezier(0.2, 0, 0, 1) backwards; }
 .scene-live .hero-copy > :nth-child(3) { animation-delay: 0.15s; }
 .scene-live .hero-copy > :nth-child(4) { animation-delay: 0.3s; }
@@ -692,8 +696,8 @@ ul, ol { padding-left: 1.2em; }
     .hero { min-height: min(100svh, 52rem); }
     .hero-inner { justify-content: space-between; }
     .hero-copy { margin-block: auto; }
-    .scene-photo img { object-position: 62% 50%; }
-    .hero--compact .scene-photo img { object-position: 62% 68%; }
+    /* Más ancha que el hero y alineada a la izquierda: corre el volcán fuera del texto */
+    .scene-slide--volcan img { width: 125%; max-width: none; object-position: 50% 50%; }
     .scene-shade {
         background:
             linear-gradient(180deg, rgb(5 11 20 / 0.6), transparent 7rem),

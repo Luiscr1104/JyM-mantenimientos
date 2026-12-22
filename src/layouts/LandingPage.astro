@@ -42,7 +42,7 @@ const reels = isHome && lang === 'es' ? await getLatestFacebookReels(4) : [];
 
     <main id="contenido">
         <section class:list={['hero', !isHome && 'hero--compact']}>
-            <HeroScene alt={HERO_ALT[lang]} />
+            <HeroScene lang={lang} slider={isHome} />
             <div class="wrap hero-inner">
                 <div class="hero-copy">
                     <p class="eyebrow eyebrow--pill">{ui.eyebrows.hero}</p>
