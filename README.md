@@ -141,6 +141,21 @@ scripts/                 seeds de dueño y datos demo
 4. Tras el primer deploy, agregar el dominio de producción a las redirect URLs
    de Supabase.
 
+## Analítica
+
+El sitio público carga Google Tag Manager `GTM-WD7H5GMQ`, que ya incluye GA4
+`G-QTKM3VGKMT` (`components/site/Analytics.astro`). Solo mide en
+`jymmantenimientos.com`; el panel y el login quedan fuera. No agregar otro
+script de `gtag/js`: contaría doble.
+
+| Evento           | Cuándo                                  |
+| ---------------- | --------------------------------------- |
+| `whatsapp_click` | Clic en un enlace `wa.me`               |
+| `phone_click`    | Clic en un enlace `tel:`                |
+| `generate_lead`  | El formulario de cotización se envió    |
+
+Se revisan en GA4 → Informes y se marcan como eventos clave en Administrar.
+
 ## Roadmap
 
 - **Fase 1 (actual)**: base de datos, login, clientes, propiedades con mapa,

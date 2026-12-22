@@ -7,3 +7,8 @@ declare namespace App {
         profile: { id: string; role: 'owner' | 'tech' } | null;
     }
 }
+
+interface Window {
+    /** Definido por Analytics.astro solo en el dominio de producción. */
+    gtag?: (...args: unknown[]) => void;
+}

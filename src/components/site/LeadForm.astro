@@ -64,7 +64,11 @@ const t = FORM[lang];
             button.textContent = label;
             status.textContent = ok ? form.dataset.ok! : message;
             status.dataset.state = ok ? 'ok' : 'error';
-            if (ok) form.reset();
+            if (ok) {
+                // Solo el idioma: nunca datos personales en Analytics.
+                window.gtag?.('event', 'generate_lead', { lang: document.documentElement.lang });
+                form.reset();
+            }
         });
     }
 </script>

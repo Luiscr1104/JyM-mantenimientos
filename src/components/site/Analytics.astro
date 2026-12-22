@@ -1,0 +1,30 @@
+---
+/**
+ * Google Tag Manager del sitio público; el contenedor ya trae GA4 (G-QTKM3VGKMT).
+ * Solo mide en el dominio real: desarrollo y previews no ensucian los datos.
+ * El panel usa otros layouts y queda fuera a propósito (datos de clientes).
+ */
+---
+
+<script is:inline>
+    if (/^(www\.)?jymmantenimientos\.com$/.test(location.hostname)) {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () {
+            window.dataLayer.push(arguments);
+        };
+        window.gtag('js', new Date());
+        window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-WD7H5GMQ';
+        document.head.appendChild(script);
+
+        // Un solo listener cubre todos los botones de contacto, presentes y futuros.
+        document.addEventListener('click', (event) => {
+            const href = event.target.closest?.('a[href]')?.getAttribute('href');
+            if (href?.startsWith('https://wa.me/')) window.gtag('event', 'whatsapp_click');
+            else if (href?.startsWith('tel:')) window.gtag('event', 'phone_click');
+        });
+    }
+</script>

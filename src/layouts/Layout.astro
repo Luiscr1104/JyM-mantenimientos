@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter/wght.css';
 import displayFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import '@/styles/site.css';
+import Analytics from '@/components/site/Analytics.astro';
 import { UI, absoluteUrl, type Lang } from '@/lib/site-content';
 import { serializeJsonLd } from '@/lib/schema-org';
 
@@ -55,6 +56,7 @@ const image = absoluteUrl(ui.ogImage);
         <meta name="twitter:card" content="summary_large_image" />
 
         {schema && <script type="application/ld+json" is:inline set:html={serializeJsonLd(schema)} />}
+        <Analytics />
     </head>
     <body>
         <a class="skip" href="#contenido">{ui.skip}</a>
