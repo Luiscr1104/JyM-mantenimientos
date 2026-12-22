@@ -27,7 +27,11 @@ const year = getToday().slice(0, 4);
             <li><a href="/blog">{ui.blog}</a></li>
         </ul>
     </div>
-    <p class="wrap footer-legal">© {year} {BUSINESS.name}. {ui.rights}</p>
+    <p class="wrap footer-legal">
+        © {year} {BUSINESS.name}. {ui.rights} ·
+        <a href="/privacidad">{lang === 'es' ? 'Privacidad' : 'Privacy (Spanish)'}</a> ·
+        <a href="/condiciones">{lang === 'es' ? 'Condiciones del servicio' : 'Terms (Spanish)'}</a>
+    </p>
 </footer>
 
 <div class="sticky-contact">

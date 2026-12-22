@@ -1,0 +1,31 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import Header from '@/components/site/Header.astro';
+import Footer from '@/components/site/Footer.astro';
+import { pageByKey } from '@/lib/site-content';
+
+interface Props {
+    title: string;
+    description: string;
+    path: string;
+    updated: string;
+}
+
+const { title, description, path, updated } = Astro.props;
+const home = pageByKey('home');
+---
+
+<Layout title={`${title} | JyM`} description={description} path={path}>
+    <Header lang="es" switchTo={home.en.path} whatsapp={home.es.whatsapp} quoteHref="/#contact" />
+    <main id="contenido">
+        <article class="wrap article">
+            <nav class="crumbs" aria-label="Migas de pan"><a href="/">Inicio</a></nav>
+            <h1>{title}</h1>
+            <p>Última actualización: {updated}</p>
+            <div class="prose">
+                <slot />
+            </div>
+        </article>
+    </main>
+    <Footer lang="es" whatsapp={home.es.whatsapp} />
+</Layout>

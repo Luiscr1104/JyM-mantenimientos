@@ -1,0 +1,51 @@
+---
+import LegalLayout from '@/layouts/LegalLayout.astro';
+import { BUSINESS } from '@/lib/site-content';
+
+export const prerender = true;
+---
+
+<LegalLayout
+    title="Condiciones del servicio"
+    description="Condiciones de uso del sitio de JyM Mantenimientos y de sus cotizaciones y servicios de piscinas."
+    path="/condiciones"
+    updated="22 de diciembre de 2026"
+>
+    <p>
+        Estas condiciones aplican al sitio jymmantenimientos.com y a las herramientas de {BUSINESS.name},
+        en {BUSINESS.locality}, Costa Rica. Al usarlos, usted las acepta.
+    </p>
+
+    <h2>El sitio</h2>
+    <p>
+        La información es orientativa y puede cambiar. Los consejos del blog no sustituyen la revisión de su
+        piscina por una persona con experiencia.
+    </p>
+
+    <h2>Cotizaciones y servicios</h2>
+    <p>
+        Enviar el formulario o escribirnos no crea un contrato. El alcance, el precio, la frecuencia de las
+        visitas y la forma de pago se acuerdan con cada cliente antes de empezar.
+    </p>
+
+    <h2>Uso aceptable</h2>
+    <p>No use el sitio para enviar información falsa o de terceros sin permiso, ni intente dañarlo o entrar a áreas privadas.</p>
+
+    <h2>Panel y herramientas internas</h2>
+    <p>El panel y la herramienta «JyM lector» son de uso exclusivo del personal autorizado de {BUSINESS.name}.</p>
+
+    <h2>Propiedad del contenido</h2>
+    <p>Los textos, fotos, logotipos y diseño del sitio son de {BUSINESS.name} o se usan con permiso.</p>
+
+    <h2>Responsabilidad y ley aplicable</h2>
+    <p>
+        El sitio se ofrece tal como está y puede tener interrupciones. Nada de esto limita los derechos que
+        le da la ley costarricense como consumidor. Estas condiciones se rigen por las leyes de Costa Rica.
+    </p>
+
+    <h2>Privacidad y contacto</h2>
+    <p>
+        El tratamiento de datos se explica en la <a href="/privacidad">política de privacidad</a>. Dudas:
+        <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> o <a href={BUSINESS.phoneHref}>{BUSINESS.phone}</a>.
+    </p>
+</LegalLayout>

@@ -1,0 +1,74 @@
+---
+import LegalLayout from '@/layouts/LegalLayout.astro';
+import { BUSINESS } from '@/lib/site-content';
+
+export const prerender = true;
+---
+
+<LegalLayout
+    title="Política de privacidad"
+    description="Qué datos recoge JyM Mantenimientos en su sitio y su panel, para qué los usa y cómo pedir que se corrijan o borren."
+    path="/privacidad"
+    updated="22 de diciembre de 2026"
+>
+    <p>
+        {BUSINESS.name} es una empresa de mantenimiento de piscinas en {BUSINESS.locality}, Costa Rica.
+        Esta política explica qué datos personales tratamos en jymmantenimientos.com y en las herramientas
+        con las que damos el servicio.
+    </p>
+
+    <h2>Qué datos recogemos</h2>
+    <ul>
+        <li><strong>Solicitud de cotización:</strong> nombre, teléfono, correo (opcional), zona, tipo de propiedad y su mensaje.</li>
+        <li><strong>Contacto directo:</strong> lo que nos envíe por WhatsApp, teléfono o correo.</li>
+        <li><strong>Clientes:</strong> datos de contacto, dirección y ubicación de la propiedad, registro de visitas, productos usados, fotos o notas del servicio y estado de los equipos.</li>
+        <li><strong>Uso del sitio:</strong> páginas visitadas, clics de contacto, tipo de dispositivo y ubicación aproximada, mediante Google Analytics.</li>
+    </ul>
+
+    <h2>Para qué los usamos</h2>
+    <p>Para responderle, cotizar, prestar y coordinar el servicio, informarle sobre las visitas y mejorar el sitio. No vendemos sus datos.</p>
+
+    <h2>Cookies y analítica</h2>
+    <p>
+        El sitio usa Google Analytics, cargado con Google Tag Manager, que guarda cookies en su navegador para
+        medir las visitas. Puede bloquearlas o borrarlas desde la configuración del navegador, o usar el
+        <a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">complemento de inhabilitación de Google Analytics</a>.
+        Vea también <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">cómo usa Google la información de los sitios que usan sus servicios</a>.
+    </p>
+
+    <h2>Proveedores</h2>
+    <p>
+        Usamos servicios de terceros que tratan datos por cuenta nuestra, algunos fuera de Costa Rica:
+        Vercel (alojamiento), Supabase (base de datos y acceso), Google (analítica) y, en nuestro panel
+        interno, servicios de mapas, rutas, transcripción de voz y monitoreo de equipos.
+    </p>
+
+    <h2>Datos de cuentas de Google</h2>
+    <p>
+        «JyM lector» es una herramienta interna que lee, con permiso de solo lectura, las estadísticas de
+        Google Analytics y Search Console de nuestro propio sitio. Solo la usa el equipo de {BUSINESS.name}.
+        La sesión se guarda en el equipo de quien la usa y las consultas se analizan con un asistente de
+        inteligencia artificial. No pide acceso a cuentas de clientes ni de visitantes, no modifica datos
+        y no los vende ni los usa para publicidad. El acceso se puede revocar en
+        <a href="https://myaccount.google.com/permissions" rel="noopener">la cuenta de Google</a>.
+        El uso de la información recibida de las API de Google cumple la
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">política de datos de usuario de los servicios de API de Google</a>,
+        incluidos los requisitos de uso limitado.
+    </p>
+
+    <h2>Cuánto tiempo y cómo se protegen</h2>
+    <p>
+        Conservamos los datos mientras sean necesarios para atenderle o cumplir obligaciones legales. El panel
+        requiere inicio de sesión y solo entra personal autorizado.
+    </p>
+
+    <h2>Sus derechos</h2>
+    <p>
+        Según la Ley 8968 de Costa Rica, puede pedir ver, corregir o eliminar sus datos, o retirar su
+        consentimiento. Escriba a <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> o llame al
+        <a href={BUSINESS.phoneHref}>{BUSINESS.phone}</a>.
+    </p>
+
+    <h2>Cambios</h2>
+    <p>Si cambiamos esta política, publicaremos aquí la nueva versión con su fecha.</p>
+</LegalLayout>
